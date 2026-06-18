@@ -1,0 +1,22 @@
+[
+  {
+    "id": 1781218049083,
+    "nome": "Orthopride Carapicuíba",
+    "cep": "06311000",
+    "endereco": "Avenida Rui Barbosa, Centro - Carapicuíba/SP",
+    "lat": -23.466434,
+    "lng": -46.531297,
+    "ativa": true,
+    "criadaEm": "11/06/2026, 19:47:29"
+  },
+  {
+    "id": 1781784089958,
+    "nome": "Orthopride Itaquera",
+    "cep": "08210090",
+    "endereco": "Rua Américo Salvador Novelli, Itaquera - São Paulo/SP",
+    "lat": -23.537987,
+    "lng": -46.454084,
+    "ativa": true,
+    "criadaEm": "18/06/2026, 09:01:29"
+  }
+]
