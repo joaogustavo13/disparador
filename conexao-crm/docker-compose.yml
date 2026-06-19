@@ -1,0 +1,51 @@
+services:
+  grupo5mx:
+    build: ./grupo5mx
+    container_name: crm-grupo5mx
+    restart: always
+    security_opt:
+      - apparmor:unconfined
+    environment:
+      - PORT=2001
+    ports:
+      - "2001:2001"
+    volumes:
+      - ./grupo5mx/data:/app/data
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
+  grupomm:
+    build: ./grupomm
+    container_name: crm-grupomm
+    restart: always
+    security_opt:
+      - apparmor:unconfined
+    environment:
+      - PORT=2002
+    ports:
+      - "2002:2002"
+    volumes:
+      - ./grupomm/data:/app/data
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
+  grupobh:
+    build: ./grupobh
+    container_name: crm-grupobh
+    restart: always
+    security_opt:
+      - apparmor:unconfined
+    environment:
+      - PORT=2003
+    ports:
+      - "2003:2003"
+    volumes:
+      - ./grupobh/data:/app/data
+    deploy:
+      resources:
+        limits:
+          memory: 512M

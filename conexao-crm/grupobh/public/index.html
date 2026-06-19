@@ -1,0 +1,1992 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Conexão CRM v3.2</title>
+  <script src="/socket.io/socket.io.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --teal:       #2E7D9B;
+      --teal-md:    #3A9ABD;
+      --teal-lt:    #5BB8D4;
+      --teal-pale:  #E1EFF5;
+      --teal-bg:    #F0F7FA;
+      --verde:      #25A56A;
+      --verde-lt:   #D4F5E6;
+      --amarelo:    #E8A020;
+      --amarelo-lt: #FFF3DC;
+      --laranja:    #E07020;
+      --laranja-lt: #FEEBD8;
+      --roxo:       #7C3AED;
+      --roxo-lt:    #EDE9FE;
+      --vermelho:   #DC2626;
+      --vermelho-lt:#FEE2E2;
+      --cinza-100:  #F8FAFC;
+      --cinza-200:  #EEF2F6;
+      --cinza-300:  #DDE3EA;
+      --cinza-500:  #8896A4;
+      --cinza-700:  #4A5568;
+      --texto:      #1A2E3B;
+      --branco:     #FFFFFF;
+      --radius:     10px;
+      --radius-sm:  6px;
+      --shadow:     0 4px 16px rgba(46,125,155,.12);
+      --shadow-sm:  0 1px 3px rgba(46,125,155,.08);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: 'Inter', sans-serif; background: var(--teal-bg); color: var(--texto); min-height: 100vh; }
+
+    /* ── HEADER ── */
+    header {
+      height: 56px; background: var(--branco);
+      border-bottom: 1px solid var(--teal-pale);
+      display: flex; align-items: center; padding: 0 16px; gap: 12px;
+      position: sticky; top: 0; z-index: 100;
+      box-shadow: 0 1px 8px rgba(46,125,155,.08);
+    }
+    .h-logo { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; }
+    .h-logo img { height: 30px; flex-shrink: 0; }
+    .h-divider { width: 1px; height: 20px; background: var(--teal-pale); flex-shrink: 0; }
+    .h-title { font-size: 12px; font-weight: 600; color: var(--cinza-500); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .h-right { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+
+    #badge-status {
+      display: flex; align-items: center; gap: 6px;
+      font-size: 11px; font-weight: 600; padding: 4px 10px;
+      border-radius: 20px; background: var(--cinza-200); color: var(--cinza-700);
+      white-space: nowrap;
+    }
+    #badge-status .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--cinza-500); }
+    #badge-status.conectado { background: var(--verde-lt); color: var(--verde); }
+    #badge-status.conectado .dot { background: var(--verde); }
+    #badge-status.aguardando_qr { background: var(--amarelo-lt); color: var(--amarelo); }
+    #badge-status.aguardando_qr .dot { background: var(--amarelo); animation: pulse .8s infinite alternate; }
+    #badge-status.desconectado { background: var(--vermelho-lt); color: var(--vermelho); }
+    #badge-status.desconectado .dot { background: var(--vermelho); }
+    @keyframes pulse { to { opacity: .3; } }
+
+    .btn-sair {
+      padding: 5px 10px; border-radius: var(--radius-sm);
+      border: 1px solid var(--cinza-300); background: var(--branco);
+      font-size: 11px; font-weight: 600; color: var(--cinza-700);
+      cursor: pointer; font-family: inherit; white-space: nowrap;
+    }
+
+    /* Botão hamburguer mobile */
+    .btn-menu {
+      display: none; background: none; border: none;
+      font-size: 22px; cursor: pointer; color: var(--teal); padding: 4px;
+    }
+    @media(max-width:768px) {
+      .btn-menu { display: block; }
+      .h-title { display: none; }
+      .h-divider { display: none; }
+    }
+
+    /* ── LAYOUT ── */
+    .app { display: flex; height: calc(100vh - 56px); overflow: hidden; }
+
+    /* ── SIDEBAR ── */
+    .sidebar {
+      width: 240px; flex-shrink: 0; background: var(--branco);
+      border-right: 1px solid var(--teal-pale);
+      display: flex; flex-direction: column; overflow-y: auto;
+      transition: transform .25s ease;
+    }
+    @media(max-width:768px) {
+      .sidebar {
+        position: fixed; left: 0; top: 56px; bottom: 0;
+        width: 260px; z-index: 90; transform: translateX(-100%);
+        box-shadow: 4px 0 20px rgba(0,0,0,.15);
+      }
+      .sidebar.aberta { transform: translateX(0); }
+    }
+
+    .sidebar-overlay {
+      display: none; position: fixed; inset: 0; top: 56px;
+      background: rgba(0,0,0,.3); z-index: 89;
+    }
+    .sidebar-overlay.visivel { display: block; }
+
+    .sb-section { padding: 16px 14px 6px; }
+    .sb-label { font-size: 9px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; color: #8FA8B4; padding: 0 7px; margin-bottom: 4px; }
+    .nav-item {
+      display: flex; align-items: center; gap: 9px; padding: 9px 10px;
+      border-radius: var(--radius-sm); font-size: 13px; font-weight: 500;
+      color: var(--cinza-700); cursor: pointer; transition: all .15s;
+    }
+    .nav-item:hover { background: var(--teal-pale); color: var(--teal); }
+    .nav-item.ativo { background: var(--teal-pale); color: var(--teal); font-weight: 600; }
+    .nav-item .ni { font-size: 15px; width: 18px; text-align: center; }
+    .nav-badge { margin-left: auto; background: var(--amarelo); color: #fff; font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: 10px; }
+
+    /* QR na sidebar */
+    .sb-qr { padding: 12px 14px; border-top: 1px solid var(--teal-pale); margin-top: auto; }
+    .sb-qr-inner { border-radius: var(--radius); border: 1px solid var(--teal-pale); overflow: hidden; }
+    .sb-qr-hd { background: var(--teal-pale); padding: 7px 12px; font-size: 11px; font-weight: 700; color: var(--teal); display: flex; align-items: center; justify-content: space-between; }
+    .sb-qr-bd { padding: 10px; text-align: center; }
+    #qr-img { max-width: 150px; border-radius: 6px; display: none; margin: 0 auto; }
+    #qr-placeholder { width: 150px; height: 120px; margin: 0 auto; border: 2px dashed var(--cinza-300); border-radius: 8px; display: flex; align-items: center; justify-content: center; color: var(--cinza-500); font-size: 11px; text-align: center; padding: 12px; }
+    #qr-conectado { padding: 16px 12px; text-align: center; }
+    #qr-instrucao { font-size: 10px; color: var(--cinza-500); margin-top: 8px; line-height: 1.5; }
+    .btn-desconectar {
+      width: 100%; margin-top: 8px; padding: 7px;
+      background: var(--vermelho-lt); color: var(--vermelho);
+      border: 1px solid #FECACA; border-radius: var(--radius-sm);
+      font-size: 11px; font-weight: 700; cursor: pointer; font-family: inherit;
+    }
+    .btn-desconectar:hover { background: #FEE2E2; }
+
+    /* ── MAIN ── */
+    .main { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 14px; }
+    @media(max-width:768px) { .main { padding: 12px 10px; } }
+
+    .secao { display: none; flex-direction: column; gap: 14px; }
+    .secao.ativa { display: flex; }
+
+    /* ── CARDS ── */
+    .card { background: var(--branco); border-radius: var(--radius); border: 1px solid var(--teal-pale); box-shadow: var(--shadow-sm); overflow: hidden; }
+    .card-hd {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 12px 16px; border-bottom: 1px solid var(--teal-pale); gap: 8px; flex-wrap: wrap;
+    }
+    .card-hd h2 { font-size: 13px; font-weight: 700; }
+    .card-body { padding: 16px; }
+
+    /* ── STATS ── */
+    .stats-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; }
+    @media(max-width:900px) { .stats-grid { grid-template-columns: repeat(3,1fr); } }
+    @media(max-width:500px) { .stats-grid { grid-template-columns: repeat(2,1fr); } }
+
+    .stat {
+      background: var(--branco); border-radius: var(--radius);
+      border: 1px solid var(--teal-pale); padding: 12px 14px;
+      cursor: pointer; transition: all .2s; position: relative; overflow: hidden;
+    }
+    .stat::before { content:''; position:absolute; bottom:0; left:0; right:0; height:3px; border-radius:0 0 var(--radius) var(--radius); }
+    .stat:hover { box-shadow: var(--shadow); transform: translateY(-1px); }
+    .stat-label { font-size: 10px; font-weight: 700; color: var(--cinza-500); text-transform: uppercase; letter-spacing: .5px; }
+    .stat-num { font-size: 26px; font-weight: 800; line-height: 1.1; margin: 3px 0 1px; }
+    .stat-icon { position: absolute; right: 10px; top: 10px; font-size: 18px; opacity: .15; }
+
+    .stat-total::before { background: var(--teal); } .stat-total.ativo { border-color: var(--teal); } .stat-total .stat-num { color: var(--teal); }
+    .stat-aguardando::before { background: var(--amarelo); } .stat-aguardando.ativo { border-color: var(--amarelo); } .stat-aguardando .stat-num { color: var(--amarelo); }
+    .stat-confirmado::before { background: var(--verde); } .stat-confirmado.ativo { border-color: var(--verde); } .stat-confirmado .stat-num { color: var(--verde); }
+    .stat-remarcar::before { background: var(--laranja); } .stat-remarcar.ativo { border-color: var(--laranja); } .stat-remarcar .stat-num { color: var(--laranja); }
+    .stat-livre::before { background: var(--roxo); } .stat-livre.ativo { border-color: var(--roxo); } .stat-livre .stat-num { color: var(--roxo); }
+
+    /* ── PROGRESSO ── */
+    #progresso-wrap { display: none; background: var(--branco); border: 1px solid var(--teal-pale); border-radius: var(--radius); padding: 14px 16px; }
+    #progresso-wrap.visivel { display: block; }
+    .prog-topo { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; gap: 8px; flex-wrap: wrap; }
+    .prog-titulo { font-size: 13px; font-weight: 700; color: var(--teal); }
+    .prog-tempo  { font-size: 11px; color: var(--cinza-500); }
+    .prog-bar-bg { background: var(--cinza-200); border-radius: 99px; height: 8px; overflow: hidden; }
+    .prog-bar-fill { height: 8px; border-radius: 99px; background: linear-gradient(90deg, var(--teal), var(--teal-lt)); transition: width .6s ease; width: 0%; }
+    .prog-detalhe { font-size: 11px; color: var(--cinza-500); margin-top: 5px; }
+    #pausa-aviso { display: none; margin-top: 8px; padding: 7px 12px; background: var(--amarelo-lt); border-radius: var(--radius-sm); font-size: 12px; font-weight: 600; color: var(--amarelo); }
+    #pausa-aviso.visivel { display: block; }
+
+    /* ── AÇÕES ── */
+    .acoes-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 10px 16px; border-bottom: 1px solid var(--teal-pale); background: var(--cinza-100); }
+    .acoes-spacer { flex: 1; }
+    @media(max-width:600px) { .acoes-bar { justify-content: flex-start; } }
+
+    /* ── FILTROS ── */
+    .filtros-bar { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; padding: 8px 16px; border-bottom: 1px solid var(--teal-pale); }
+    .filtros-label { font-size: 11px; color: var(--cinza-500); font-weight: 600; }
+    .filtro { padding: 3px 10px; border-radius: 20px; border: 1.5px solid var(--cinza-300); background: var(--branco); font-size: 11px; font-weight: 600; cursor: pointer; font-family: inherit; color: var(--cinza-700); }
+    .filtro:hover { border-color: var(--teal); color: var(--teal); }
+    .filtro.ativo { background: var(--teal); border-color: var(--teal); color: #fff; }
+
+    /* ── BOTÕES ── */
+    .btn { display: inline-flex; align-items: center; gap: 5px; padding: 7px 13px; border-radius: var(--radius-sm); border: none; font-size: 11px; font-weight: 700; cursor: pointer; transition: all .15s; font-family: inherit; white-space: nowrap; }
+    .btn:active  { transform: scale(.97); }
+    .btn:disabled { opacity: .45; cursor: not-allowed; transform: none; }
+    .btn-primary { background: var(--teal); color: #fff; box-shadow: 0 2px 8px rgba(46,125,155,.3); }
+    .btn-primary:hover:not(:disabled) { background: var(--teal-md); }
+    .btn-success { background: var(--verde); color: #fff; }
+    .btn-success:hover:not(:disabled) { opacity: .88; }
+    .btn-export  { background: var(--branco); color: var(--teal); border: 1.5px solid var(--teal-pale); }
+    .btn-export:hover:not(:disabled) { background: var(--teal-pale); }
+    .btn-warning { background: var(--laranja); color: #fff; }
+    .btn-info    { background: #0891B2; color: #fff; border: none; }
+    .btn-info:hover:not(:disabled) { background: #0E7490; }
+    .btn-warning:hover:not(:disabled) { opacity: .88; }
+    .btn-ghost   { background: var(--cinza-100); color: var(--cinza-700); border: 1px solid var(--cinza-300); }
+    .btn-danger  { background: var(--vermelho); color: #fff; }
+    .btn-sm { padding: 4px 8px; font-size: 10px; }
+
+    /* ── TABELA ── */
+    .table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+    table { width: 100%; border-collapse: collapse; font-size: 11px; min-width: 700px; }
+    thead th { background: var(--cinza-100); color: var(--cinza-700); padding: 9px 10px; text-align: left; font-weight: 700; font-size: 10px; letter-spacing: .3px; text-transform: uppercase; border-bottom: 2px solid var(--teal-pale); white-space: nowrap; }
+    tbody tr { border-bottom: 1px solid var(--cinza-200); transition: background .1s; }
+    tbody tr:hover { background: var(--teal-bg); }
+    tbody td { padding: 8px 10px; vertical-align: middle; }
+    tbody tr.linha-confirmado { background: #F0FBF5; }
+    tbody tr.linha-confirmado:hover { background: #E0F5EA; }
+    tbody tr.linha-remarcar { background: #FFF6EE; }
+    tbody tr.linha-remarcar:hover { background: #FEEBD8; }
+    tbody tr.linha-resposta_livre { background: #F5F0FF; }
+    tbody tr.linha-resposta_livre:hover { background: #EDE8FF; }
+
+    /* ── BADGES ── */
+    .badge { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 99px; font-size: 10px; font-weight: 700; white-space: nowrap; }
+    .badge-dot { width: 5px; height: 5px; border-radius: 50%; }
+    .badge-aguardando  { background: var(--amarelo-lt); color: var(--amarelo); } .badge-aguardando .badge-dot { background: var(--amarelo); }
+    .badge-confirmado  { background: var(--verde-lt);   color: var(--verde); }   .badge-confirmado .badge-dot { background: var(--verde); }
+    .badge-remarcar    { background: var(--laranja-lt); color: var(--laranja); } .badge-remarcar .badge-dot { background: var(--laranja); }
+    .badge-resposta_livre { background: var(--roxo-lt); color: var(--roxo); }    .badge-resposta_livre .badge-dot { background: var(--roxo); }
+
+    /* ── DROP ZONE ── */
+    .drop-zone { border: 2px dashed var(--teal-pale); border-radius: var(--radius); padding: 28px 20px; text-align: center; cursor: pointer; transition: all .2s; position: relative; background: var(--cinza-100); }
+    .drop-zone:hover, .drop-zone.drag-over { background: var(--teal-pale); border-color: var(--teal-lt); }
+    .drop-zone input[type=file] { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; }
+    .dz-icon { font-size: 32px; margin-bottom: 8px; }
+    .dz-text { font-size: 13px; color: var(--cinza-500); }
+    .dz-text strong { color: var(--teal); }
+    .dz-sub { font-size: 11px; color: var(--cinza-500); margin-top: 3px; }
+
+    /* ── LOTES ── */
+    .lote-card { border: 1px solid var(--teal-pale); border-radius: var(--radius); overflow: hidden; margin-bottom: 8px; }
+    .lote-hd { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 12px 14px; cursor: pointer; background: var(--cinza-100); border-bottom: 1px solid var(--teal-pale); }
+    .lote-hd:hover { background: var(--teal-pale); }
+    .lote-data { font-weight: 700; font-size: 13px; color: var(--teal); }
+    .lote-tipo { font-size: 10px; font-weight: 700; padding: 2px 8px; border-radius: 99px; background: var(--teal-pale); color: var(--teal); }
+    .lote-tipo.reenvio { background: var(--laranja-lt); color: var(--laranja); }
+    .lote-nums { display: flex; gap: 14px; margin-left: auto; flex-wrap: wrap; }
+    .lote-num .n { font-size: 16px; font-weight: 800; }
+    .lote-num .l { font-size: 9px; color: var(--cinza-500); font-weight: 600; text-transform: uppercase; }
+    .lote-num.conf .n { color: var(--verde); } .lote-num.remc .n { color: var(--laranja); }
+    .lote-num.agrd .n { color: var(--amarelo); } .lote-num.totl .n { color: var(--teal); }
+    .lote-num.livr .n { color: var(--roxo); }
+    .lote-body { display: none; }
+    .lote-body.aberto { display: block; }
+    .lote-table { width: 100%; border-collapse: collapse; font-size: 11px; min-width: 500px; }
+    .lote-table th { background: var(--cinza-100); padding: 7px 10px; text-align: left; font-size: 10px; font-weight: 700; color: var(--cinza-700); text-transform: uppercase; border-bottom: 1px solid var(--teal-pale); }
+    .lote-table td { padding: 7px 10px; border-bottom: 1px solid var(--cinza-200); }
+    .lote-table tr.linha-confirmado td { background: #F0FBF5; }
+    .lote-table tr.linha-remarcar td   { background: #FFF6EE; }
+    .lote-table tr.linha-resposta_livre td { background: #F5F0FF; }
+    .sem-lotes { text-align: center; padding: 40px; color: var(--cinza-500); font-size: 13px; }
+
+    /* ── EMPTY ── */
+    .empty-state { text-align: center; padding: 40px 16px; color: var(--cinza-500); }
+    .empty-icon { font-size: 40px; margin-bottom: 10px; opacity: .5; }
+
+    /* ── LOG ── */
+    #log-wrap { padding: 0 16px 8px; display: none; }
+    #log { font-size: 11px; color: var(--cinza-500); max-height: 48px; overflow-y: auto; }
+    #log p { padding: 1px 0; }
+
+    /* ── TOASTS ── */
+    #toasts { position: fixed; bottom: 16px; right: 16px; display: flex; flex-direction: column; gap: 7px; z-index: 200; }
+    .toast { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-radius: var(--radius); font-size: 12px; font-weight: 600; color: #fff; box-shadow: var(--shadow); animation: slideIn .3s ease; max-width: 300px; }
+    @media(max-width:400px) { #toasts { left: 12px; right: 12px; } .toast { max-width: 100%; } }
+    .toast-success { background: var(--verde); }
+    .toast-info    { background: var(--teal); }
+    .toast-error   { background: var(--vermelho); }
+    .toast-warning { background: var(--laranja); }
+    @keyframes slideIn { from { transform: translateX(110%); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+
+    .import-hint { font-size: 11px; color: var(--cinza-500); margin-top: 10px; line-height: 1.7; }
+    .nav-item.admin-only { display: none; }
+    .config-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    @media(max-width:700px){ .config-grid { grid-template-columns: 1fr; } }
+    .unidade-card { border: 1px solid var(--teal-pale); border-radius: var(--radius); padding: 12px 14px; display: flex; align-items: center; justify-content: space-between; gap: 10px; background: var(--branco); }
+    .u-nome { font-weight: 700; font-size: 13px; color: var(--texto); }
+    .u-end  { font-size: 11px; color: var(--cinza-500); margin-top: 2px; }
+    .u-coords { font-size: 10px; color: var(--teal); margin-top: 2px; }
+    .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px; }
+    @media(max-width:500px){ .form-row { grid-template-columns: 1fr; } }
+    .form-group { display: flex; flex-direction: column; gap: 4px; }
+    .form-group label { font-size: 10px; font-weight: 700; color: var(--cinza-500); text-transform: uppercase; letter-spacing: .5px; }
+    .form-group input { padding: 8px 12px; border: 1.5px solid var(--cinza-300); border-radius: var(--radius-sm); font-size: 13px; font-family: inherit; outline: none; color: var(--texto); }
+    .form-group input:focus { border-color: var(--teal); box-shadow: 0 0 0 3px rgba(46,125,155,.1); }
+    /* Dashboard & Insights */
+    .db-filtros { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:16px; align-items:center; }
+    .db-filtro { padding:5px 14px; border-radius:20px; border:1.5px solid var(--cinza-300); background:var(--branco); font-size:12px; font-weight:600; cursor:pointer; font-family:inherit; color:var(--cinza-700); transition:all .15s; }
+    .db-filtro:hover { border-color:var(--teal); color:var(--teal); }
+    .db-filtro.ativo { background:var(--teal); border-color:var(--teal); color:#fff; }
+    .db-filtro-custom { display:none; gap:8px; align-items:center; flex-wrap:wrap; }
+    .db-filtro-custom.visivel { display:flex; }
+    .db-filtro-custom input { padding:5px 10px; border:1.5px solid var(--cinza-300); border-radius:var(--radius-sm); font-size:12px; font-family:inherit; outline:none; }
+    .db-filtro-custom input:focus { border-color:var(--teal); }
+    .db-filtro-custom button { padding:5px 12px; background:var(--teal); color:#fff; border:none; border-radius:var(--radius-sm); font-size:12px; font-weight:700; cursor:pointer; font-family:inherit; }
+
+    .kpi-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:12px; margin-bottom:16px; }
+    @media(max-width:900px){ .kpi-grid { grid-template-columns:repeat(2,1fr); } }
+    @media(max-width:500px){ .kpi-grid { grid-template-columns:1fr 1fr; } }
+    .kpi { background:var(--branco); border-radius:var(--radius); border:1px solid var(--teal-pale); padding:16px; position:relative; overflow:hidden; transition:box-shadow .2s; }
+    .kpi:hover { box-shadow:var(--shadow); }
+    .kpi::after { content:''; position:absolute; top:0; left:0; right:0; height:3px; border-radius:var(--radius) var(--radius) 0 0; }
+    .kpi-enviadas::after  { background:var(--teal); }
+    .kpi-confirm::after   { background:var(--verde); }
+    .kpi-remarcar::after  { background:var(--laranja); }
+    .kpi-semresp::after   { background:var(--amarelo); }
+    .kpi-txconfirm::after { background:var(--verde); }
+    .kpi-txresp::after    { background:var(--teal-lt); }
+    .kpi-txreag::after    { background:var(--laranja); }
+    .kpi-livre::after     { background:var(--roxo); }
+    .kpi-label { font-size:11px; font-weight:700; color:var(--cinza-500); text-transform:uppercase; letter-spacing:.5px; margin-bottom:6px; }
+    .kpi-valor { font-size:30px; font-weight:800; color:var(--texto); line-height:1; }
+    .kpi-valor.pct { font-size:26px; }
+    .kpi-valor.verde   { color:var(--verde); }
+    .kpi-valor.laranja { color:var(--laranja); }
+    .kpi-valor.amarelo { color:var(--amarelo); }
+    .kpi-valor.teal    { color:var(--teal); }
+    .kpi-valor.roxo    { color:var(--roxo); }
+    .kpi-sub { font-size:11px; color:var(--cinza-500); margin-top:4px; }
+    .kpi-icon { position:absolute; right:12px; bottom:10px; font-size:28px; opacity:.1; }
+
+    .grafico-grid { display:grid; grid-template-columns:1fr 1fr; gap:14px; margin-bottom:16px; }
+    @media(max-width:800px){ .grafico-grid { grid-template-columns:1fr; } }
+    .grafico-card { background:var(--branco); border-radius:var(--radius); border:1px solid var(--teal-pale); padding:16px; }
+    .grafico-titulo { font-size:13px; font-weight:700; color:var(--texto); margin-bottom:4px; }
+    .grafico-sub { font-size:11px; color:var(--cinza-500); margin-bottom:14px; }
+    .grafico-area { height:180px; display:flex; align-items:flex-end; gap:6px; padding-bottom:24px; position:relative; border-bottom:2px solid var(--cinza-200); }
+    .grafico-area-full { height:200px; }
+    .barra-wrap { flex:1; display:flex; flex-direction:column; align-items:center; gap:4px; height:100%; justify-content:flex-end; }
+    .barra { width:100%; border-radius:4px 4px 0 0; transition:opacity .2s; min-height:4px; background:var(--teal-pale); }
+    .barra:hover { opacity:.8; }
+    .barra-label { font-size:10px; color:var(--cinza-500); font-weight:600; margin-top:6px; text-align:center; white-space:nowrap; }
+    .barra-val { font-size:10px; font-weight:700; color:var(--cinza-500); }
+    .grafico-zero { width:100%; text-align:center; font-size:12px; color:var(--cinza-500); padding:40px 0; }
+    .grafico-legenda { display:flex; gap:12px; flex-wrap:wrap; margin-top:10px; }
+    .leg-item { display:flex; align-items:center; gap:5px; font-size:11px; color:var(--cinza-700); font-weight:600; }
+    .leg-dot { width:10px; height:10px; border-radius:2px; }
+
+    /* Donut chart CSS puro */
+    .donut-wrap { display:flex; align-items:center; gap:20px; flex-wrap:wrap; }
+    .donut-svg { flex-shrink:0; }
+    .donut-legenda { display:flex; flex-direction:column; gap:8px; }
+    .donut-item { display:flex; align-items:center; gap:8px; font-size:12px; }
+    .donut-cor { width:12px; height:12px; border-radius:3px; flex-shrink:0; }
+    .donut-nome { color:var(--cinza-700); font-weight:600; }
+    .donut-pct { color:var(--cinza-500); font-size:11px; }
+
+    /* Insights */
+    .insight-grid { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+    @media(max-width:800px){ .insight-grid { grid-template-columns:1fr; } }
+    .ranking-item { display:flex; align-items:center; gap:10px; padding:10px 0; border-bottom:1px solid var(--cinza-200); }
+    .ranking-item:last-child { border-bottom:none; }
+    .ranking-pos { width:24px; height:24px; border-radius:50%; background:var(--teal-pale); color:var(--teal); font-size:11px; font-weight:800; display:flex; align-items:center; justify-content:center; flex-shrink:0; }
+    .ranking-info { flex:1; }
+    .ranking-nome { font-size:13px; font-weight:600; color:var(--texto); }
+    .ranking-detalhe { font-size:11px; color:var(--cinza-500); margin-top:1px; }
+    .ranking-barra-wrap { width:100px; }
+    .ranking-barra-bg { height:6px; background:var(--cinza-200); border-radius:99px; overflow:hidden; }
+    .ranking-barra-fill { height:6px; border-radius:99px; background:var(--teal); transition:width .4s; }
+    .ranking-pct { font-size:12px; font-weight:800; color:var(--teal); min-width:36px; text-align:right; }
+    .empty-insight { text-align:center; padding:32px 16px; color:var(--cinza-500); font-size:13px; }
+    .empty-insight .ei-icon { font-size:36px; margin-bottom:8px; opacity:.4; }
+
+    .modal-geo { display: none; position: fixed; inset: 0; background: rgba(0,0,0,.6); z-index: 300; align-items: center; justify-content: center; padding: 20px; }
+    .modal-geo.visivel { display: flex; }
+    .modal-geo-box { background: #fff; border-radius: 16px; padding: 32px 28px; max-width: 420px; width: 100%; text-align: center; box-shadow: 0 20px 60px rgba(0,0,0,.3); }
+    .modal-geo-icon { font-size: 52px; margin-bottom: 14px; }
+    .modal-geo-title { font-size: 18px; font-weight: 800; color: var(--texto); margin-bottom: 8px; }
+    .modal-geo-msg { font-size: 13px; color: var(--cinza-500); line-height: 1.7; margin-bottom: 24px; }
+    .modal-geo-btn { padding: 12px 28px; background: var(--teal); color: #fff; border: none; border-radius: var(--radius-sm); font-size: 14px; font-weight: 700; cursor: pointer; font-family: inherit; }
+    .import-hint code { background: var(--cinza-200); padding: 1px 4px; border-radius: 3px; font-family: monospace; }
+    #import-msg { margin-top: 8px; font-size: 13px; font-weight: 600; min-height: 18px; }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    @media(max-width:700px) { .grid-2 { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+
+<header>
+  <button class="btn-menu" onclick="toggleSidebar()">☰</button>
+  <div class="h-logo">
+    <img src="/logo.png" alt="Conexão" />
+    <div class="h-divider"></div>
+    <span class="h-title">Conexão CRM <span style="font-size:10px;color:var(--cinza-500);font-weight:500">v3.2</span></span>
+  </div>
+  <div class="h-right">
+    <div id="badge-status" class="desconectado">
+      <span class="dot"></span>
+      <span id="badge-texto">Desconectado</span>
+    </div>
+    <button class="btn-sair" onclick="logout()">⏏ Sair</button>
+  </div>
+</header>
+
+<div class="sidebar-overlay" id="sidebar-overlay" onclick="fecharSidebar()"></div>
+
+<div class="app">
+  <aside class="sidebar" id="sidebar">
+    <div class="sb-section">
+      <div class="sb-label">Menu</div>
+      <div class="nav-item ativo" onclick="setSecao('painel');fecharSidebar()" id="nav-painel">
+        <span class="ni">📋</span> Painel
+        <span class="nav-badge" id="nav-badge" style="display:none">0</span>
+      </div>
+      <div class="nav-item" onclick="setSecao('importar');fecharSidebar()" id="nav-importar">
+        <span class="ni">📂</span> Importar Planilha
+      </div>
+      <div class="nav-item" onclick="setSecao('historico');fecharSidebar()" id="nav-historico">
+        <span class="ni">📦</span> Histórico de Lotes
+      </div>
+      <div class="nav-item" onclick="setSecao('dashboard');fecharSidebar()" id="nav-dashboard">
+        <span class="ni">📊</span> Dashboard
+      </div>
+      <div class="nav-item" onclick="setSecao('insights');fecharSidebar()" id="nav-insights">
+        <span class="ni">💡</span> Insights
+      </div>
+      <div class="nav-item admin-only" onclick="setSecao('pendentes');fecharSidebar()" id="nav-pendentes">
+        <span class="nav-icon">🔗</span><span class="nav-label">LIDs Pendentes</span>
+      </div>
+      <div class="nav-item admin-only" onclick="setSecao('logs');fecharSidebar()" id="nav-logs">
+        <span class="nav-icon">🖥️</span><span class="nav-label">Logs</span>
+      </div>
+      <div class="nav-item admin-only" onclick="setSecao('configuracoes');fecharSidebar()" id="nav-configuracoes">
+        <span class="ni">⚙️</span> Configurações
+      </div>
+    </div>
+
+    <div class="sb-qr">
+      <div class="sb-qr-inner">
+        <div class="sb-qr-hd">
+          📱 WhatsApp
+        </div>
+        <div class="sb-qr-bd">
+          <div id="qr-placeholder">Aguardando QR Code...</div>
+          <img id="qr-img" src="" alt="QR" />
+          <div id="qr-conectado" style="display:none">
+            <div style="font-size:28px">✅</div>
+            <div style="font-size:12px;font-weight:700;color:var(--verde);margin-top:4px">Conectado!</div>
+          </div>
+          <p id="qr-instrucao" style="font-size:10px;color:var(--cinza-500);margin-top:6px;line-height:1.5">
+            WhatsApp → Menu → Dispositivos → Conectar
+          </p>
+        </div>
+      </div>
+      <button class="btn-desconectar" onclick="desconectar()">🔄 Reconectar / Novo QR</button>
+    </div>
+  </aside>
+
+  <main class="main">
+
+    <!-- PAINEL -->
+    <div class="secao ativa" id="secao-painel">
+      <div class="stats-grid">
+        <div class="stat stat-total ativo" onclick="setFiltro('todos')" id="st-card-todos">
+          <span class="stat-icon">📋</span><div class="stat-label">Total</div><div class="stat-num" id="st-total">0</div>
+        </div>
+        <div class="stat stat-aguardando" onclick="setFiltro('aguardando')" id="st-card-aguardando">
+          <span class="stat-icon">⏳</span><div class="stat-label">Aguardando</div><div class="stat-num" id="st-aguardando">0</div>
+        </div>
+        <div class="stat stat-confirmado" onclick="setFiltro('confirmado')" id="st-card-confirmado">
+          <span class="stat-icon">✅</span><div class="stat-label">Confirmados</div><div class="stat-num" id="st-confirmado">0</div>
+        </div>
+        <div class="stat stat-remarcar" onclick="setFiltro('remarcar')" id="st-card-remarcar">
+          <span class="stat-icon">🔄</span><div class="stat-label">Remarcar</div><div class="stat-num" id="st-remarcar">0</div>
+        </div>
+        <div class="stat stat-livre" onclick="setFiltro('resposta_livre')" id="st-card-resposta_livre">
+          <span class="stat-icon">💬</span><div class="stat-label">Resp. Livre</div><div class="stat-num" id="st-livre">0</div>
+        </div>
+      </div>
+
+      <div id="progresso-wrap">
+        <div class="prog-topo">
+          <span class="prog-titulo" id="prog-label">🚀 Disparando...</span>
+          <span class="prog-tempo"  id="prog-tempo"></span>
+        </div>
+        <div class="prog-bar-bg"><div class="prog-bar-fill" id="prog-fill"></div></div>
+        <div class="prog-detalhe"  id="prog-detalhe"></div>
+        <div id="pausa-aviso"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-hd">
+          <h2>Agendamentos <span style="font-size:11px;color:var(--cinza-500);font-weight:400" id="tabela-sub"></span></h2>
+          <div style="display:flex;gap:6px;flex-wrap:wrap">
+            <button class="btn btn-warning" id="btn-reenviar" onclick="reenviar()" disabled>🔁 Reenviar</button>
+            <button class="btn btn-info"    id="btn-continuar" onclick="continuarDisparo()" style="display:none">▶️ Continuar</button>
+            <button class="btn btn-export"  onclick="exportar()">⬇️ Exportar</button>
+            <button class="btn btn-success" id="btn-disparar" onclick="disparar()" disabled>🚀 Disparar</button>
+            <button class="btn btn-outline" id="btn-agendar" onclick="abrirModalAgendamento()" title="Agendar disparo">📅</button>
+            <button class="btn btn-ghost btn-sm" onclick="limpar()">🗑️</button>
+          </div>
+        </div>
+        <div class="filtros-bar">
+          <span class="filtros-label">Filtrar:</span>
+          <button class="filtro ativo" data-filtro="todos"          onclick="setFiltro('todos')">Todos</button>
+          <button class="filtro"       data-filtro="aguardando"     onclick="setFiltro('aguardando')">⏳ Aguardando</button>
+          <button class="filtro"       data-filtro="confirmado"     onclick="setFiltro('confirmado')">✅ Confirmados</button>
+          <button class="filtro"       data-filtro="remarcar"       onclick="setFiltro('remarcar')">🔄 Remarcar</button>
+          <button class="filtro"       data-filtro="resposta_livre" onclick="setFiltro('resposta_livre')">💬 Resp. Livre</button>
+        </div>
+        <div id="log-wrap"><div id="log"></div></div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Nome</th><th>Telefone</th><th>Data</th><th>Hora</th>
+                <th>Profissional</th><th>Procedimento</th><th>Status</th>
+                <th>Resposta</th><th>Respondido em</th><th>Disparado</th><th></th>
+              </tr>
+            </thead>
+            <tbody id="tbody"></tbody>
+          </table>
+          <div id="empty-state" class="empty-state">
+            <div class="empty-icon">📭</div>
+            <p>Nenhum agendamento.<br>Vá em <strong>Importar Planilha</strong> para começar.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- IMPORTAR -->
+    <div class="secao" id="secao-importar">
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-hd"><h2>📂 Importar Planilha</h2></div>
+          <div class="card-body">
+            <div class="drop-zone" id="drop-zone">
+              <input type="file" id="file-input" accept=".xls,.xlsx" />
+              <div class="dz-icon">📊</div>
+              <div class="dz-text"><strong>Clique ou arraste</strong> a planilha aqui</div>
+              <div class="dz-sub">.xls e .xlsx</div>
+            </div>
+            <p id="import-msg"></p>
+            <div class="import-hint">
+              Colunas: <code>Paciente</code> · <code>Contato</code> · <code>Data</code> · <code>Agendamento</code> · <code>Agenda Doutor</code> · <code>Procedimento</code> · <code>Dia Semana</code>
+            </div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-hd"><h2>ℹ️ Como usar</h2></div>
+          <div class="card-body" style="font-size:13px;line-height:1.9;color:var(--cinza-700)">
+            <p><strong>1.</strong> Exporte a planilha do sistema da clínica.</p>
+            <p><strong>2.</strong> Arraste o arquivo ou clique para selecionar.</p>
+            <p><strong>3.</strong> Vá em <strong>Painel</strong> e clique em <strong>Disparar</strong>.</p>
+            <p style="margin-top:12px;padding:10px;background:var(--teal-pale);border-radius:var(--radius-sm);font-size:11px;color:var(--teal)">
+              💡 Pacientes com múltiplos procedimentos são agrupados automaticamente.
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- HISTÓRICO -->
+    <div class="secao" id="secao-historico">
+      <div class="card">
+        <div class="card-hd">
+          <h2>📦 Histórico de Lotes</h2>
+          <button class="btn btn-ghost btn-sm" onclick="carregarLotes()">↻ Atualizar</button>
+        </div>
+        <div class="card-body" style="padding:12px">
+          <div id="lotes-lista"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- DASHBOARD EXECUTIVO -->
+    <div class="secao" id="secao-dashboard">
+
+      <!-- Filtros de período -->
+      <div class="card">
+        <div class="card-hd" style="flex-wrap:wrap;gap:8px">
+          <h2>📊 Dashboard Executivo</h2>
+          <div class="db-filtros" style="margin-bottom:0">
+            <button class="db-filtro ativo" onclick="setFiltroDb('tudo',this)">Tudo</button>
+            <button class="db-filtro" onclick="setFiltroDb('hoje',this)">Hoje</button>
+            <button class="db-filtro" onclick="setFiltroDb('7d',this)">7 dias</button>
+            <button class="db-filtro" onclick="setFiltroDb('30d',this)">30 dias</button>
+            <button class="db-filtro" onclick="setFiltroDb('mes',this)">Este mês</button>
+            <button class="db-filtro" onclick="setFiltroDb('mes_ant',this)">Mês anterior</button>
+            <button class="db-filtro" onclick="setFiltroDb('custom',this)">Personalizado</button>
+          </div>
+          <div class="db-filtro-custom" id="db-custom-wrap">
+            <input type="date" id="db-de" />
+            <span style="font-size:12px;color:var(--cinza-500)">até</span>
+            <input type="date" id="db-ate" />
+            <button onclick="aplicarFiltroCustom()">Aplicar</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- KPIs -->
+      <div class="kpi-grid">
+        <div class="kpi kpi-enviadas">
+          <div class="kpi-label">Mensagens enviadas</div>
+          <div class="kpi-valor teal" id="kpi-enviadas">0</div>
+          <div class="kpi-sub">Total de disparos no período</div>
+          <div class="kpi-icon">📤</div>
+        </div>
+        <div class="kpi kpi-confirm">
+          <div class="kpi-label">Confirmações</div>
+          <div class="kpi-valor verde" id="kpi-confirmacoes">0</div>
+          <div class="kpi-sub">Pacientes que confirmaram</div>
+          <div class="kpi-icon">✅</div>
+        </div>
+        <div class="kpi kpi-remarcar">
+          <div class="kpi-label">Reagendamentos</div>
+          <div class="kpi-valor laranja" id="kpi-reagendamentos">0</div>
+          <div class="kpi-sub">Solicitações de remarcação</div>
+          <div class="kpi-icon">🔄</div>
+        </div>
+        <div class="kpi kpi-semresp">
+          <div class="kpi-label">Sem resposta</div>
+          <div class="kpi-valor amarelo" id="kpi-semresposta">0</div>
+          <div class="kpi-sub">Não responderam</div>
+          <div class="kpi-icon">⏳</div>
+        </div>
+        <div class="kpi kpi-txconfirm">
+          <div class="kpi-label">Taxa de confirmação</div>
+          <div class="kpi-valor pct verde" id="kpi-tx-confirm">0%</div>
+          <div class="kpi-sub">Confirmados / Total enviado</div>
+          <div class="kpi-icon">📈</div>
+        </div>
+        <div class="kpi kpi-txresp">
+          <div class="kpi-label">Taxa de resposta</div>
+          <div class="kpi-valor pct teal" id="kpi-tx-resp">0%</div>
+          <div class="kpi-sub">Responderam / Total enviado</div>
+          <div class="kpi-icon">💬</div>
+        </div>
+        <div class="kpi kpi-txreag">
+          <div class="kpi-label">Taxa de reagendamento</div>
+          <div class="kpi-valor pct laranja" id="kpi-tx-reag">0%</div>
+          <div class="kpi-sub">Reagendamentos / Total enviado</div>
+          <div class="kpi-icon">🔄</div>
+        </div>
+        <div class="kpi kpi-livre">
+          <div class="kpi-label">Respostas livres</div>
+          <div class="kpi-valor roxo" id="kpi-livre">0</div>
+          <div class="kpi-sub">Mensagens fora do padrão</div>
+          <div class="kpi-icon">💬</div>
+        </div>
+      </div>
+
+      <!-- Gráficos -->
+      <div class="grafico-grid">
+
+        <!-- Evolução por lote -->
+        <div class="grafico-card">
+          <div class="grafico-titulo">Evolução por lote</div>
+          <div class="grafico-sub">Confirmações vs Reagendamentos nos últimos lotes</div>
+          <div id="grafico-evolucao" class="grafico-area grafico-area-full">
+            <div class="grafico-zero">📭 Nenhum lote com dados no período</div>
+          </div>
+          <div class="grafico-legenda">
+            <div class="leg-item"><div class="leg-dot" style="background:var(--verde)"></div>Confirmados</div>
+            <div class="leg-item"><div class="leg-dot" style="background:var(--laranja)"></div>Reagendamentos</div>
+            <div class="leg-item"><div class="leg-dot" style="background:var(--amarelo)"></div>Sem resposta</div>
+          </div>
+        </div>
+
+        <!-- Distribuição de status -->
+        <div class="grafico-card">
+          <div class="grafico-titulo">Distribuição de respostas</div>
+          <div class="grafico-sub">Proporção de cada status no período</div>
+          <div class="donut-wrap" style="padding-top:8px">
+            <svg class="donut-svg" width="120" height="120" viewBox="0 0 120 120">
+              <circle cx="60" cy="60" r="45" fill="none" stroke="var(--cinza-200)" stroke-width="18"/>
+              <text x="60" y="55" text-anchor="middle" font-size="13" font-weight="800" fill="var(--cinza-500)">0</text>
+              <text x="60" y="70" text-anchor="middle" font-size="10" fill="var(--cinza-500)">respostas</text>
+            </svg>
+            <div class="donut-legenda">
+              <div class="donut-item"><div class="donut-cor" style="background:var(--verde)"></div><span class="donut-nome">Confirmados</span><span class="donut-pct" id="donut-confirm">0 (0%)</span></div>
+              <div class="donut-item"><div class="donut-cor" style="background:var(--laranja)"></div><span class="donut-nome">Remarcar</span><span class="donut-pct" id="donut-remarcar">0 (0%)</span></div>
+              <div class="donut-item"><div class="donut-cor" style="background:var(--amarelo)"></div><span class="donut-nome">Sem resposta</span><span class="donut-pct" id="donut-semresp">0 (0%)</span></div>
+              <div class="donut-item"><div class="donut-cor" style="background:var(--roxo)"></div><span class="donut-nome">Resp. livre</span><span class="donut-pct" id="donut-livre">0 (0%)</span></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Evolução mensal -->
+        <div class="grafico-card" style="grid-column:1/-1">
+          <div class="grafico-titulo">Evolução mensal</div>
+          <div class="grafico-sub">Taxa de confirmação mês a mês</div>
+          <div id="grafico-mensal" class="grafico-area" style="height:160px">
+            <div class="grafico-zero">📭 Sem histórico mensal ainda</div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- INSIGHTS OPERACIONAIS -->
+    <div class="secao" id="secao-insights">
+      <div id="insights-container">
+        <div style="text-align:center;padding:3rem;color:var(--cinza-500);font-size:13px">
+          <span style="font-size:32px;display:block;margin-bottom:8px">💡</span>
+          Clique em Insights no menu para carregar.
+        </div>
+      </div>
+    </div>
+
+    <!-- LOGS -->
+    <div class="secao" id="secao-pendentes">
+      <div style="padding:16px 0 8px;display:flex;align-items:center;justify-content:space-between">
+        <h2 style="font-size:16px;font-weight:800;margin:0">🔗 LIDs Pendentes</h2>
+        <button onclick="carregarPendentes()" style="font-size:12px;padding:4px 10px;border:1px solid var(--teal);border-radius:var(--radius-sm);background:none;color:var(--teal);cursor:pointer">🔄 Atualizar</button>
+      </div>
+      <p style="font-size:12px;color:var(--cinza-500);margin:0 0 12px">Respostas recebidas cujo número não foi identificado automaticamente. Vincule manualmente ao paciente correto.</p>
+      <div id="lista-pendentes" style="display:flex;flex-direction:column;gap:8px"></div>
+    </div>
+
+    <div class="secao" id="secao-logs">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px">
+        <h2 style="font-size:16px;font-weight:800;margin:0">🖥️ Logs do Servidor</h2>
+        <div style="display:flex;gap:8px">
+          <button onclick="copiarLogs()" style="font-size:12px;padding:4px 10px;border:1px solid var(--cinza-300);border-radius:var(--radius-sm);background:none;cursor:pointer">📋 Copiar</button>
+          <button onclick="limparLogs()" style="font-size:12px;padding:4px 10px;border:1px solid var(--cinza-300);border-radius:var(--radius-sm);background:none;cursor:pointer">Limpar</button>
+          <button onclick="toggleAutoscroll()" id="btn-autoscroll" style="font-size:12px;padding:4px 10px;border:1px solid var(--teal);border-radius:var(--radius-sm);background:none;color:var(--teal);cursor:pointer;font-weight:700">↓ Auto</button>
+        </div>
+      </div>
+      <div id="log-terminal" style="background:#0d1117;border-radius:var(--radius);padding:12px 16px;height:520px;overflow-y:auto;font-family:'JetBrains Mono',monospace,monospace;font-size:12px;line-height:1.7">
+        <div style="color:#58a6ff;margin-bottom:8px">── Conexão CRM · Log do Servidor ──</div>
+      </div>
+    </div>
+
+    <!-- CONFIGURAÇÕES -->
+    <div class="secao" id="secao-configuracoes">
+      <div class="config-grid">
+        <div class="card">
+          <div class="card-hd"><h2>🏢 Unidades Cadastradas</h2></div>
+          <div class="card-body" style="padding:12px;display:flex;flex-direction:column;gap:8px" id="lista-unidades">
+            <div style="text-align:center;color:var(--cinza-500);font-size:13px;padding:20px">Carregando...</div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-hd"><h2>➕ Nova Unidade</h2></div>
+          <div class="card-body">
+            <div class="form-row"><div class="form-group" style="grid-column:1/-1">
+              <label>Nome da Unidade</label>
+              <input type="text" id="u-nome" placeholder="Ex: Orthopride Guarulhos" />
+            </div></div>
+            <div class="form-row">
+              <div class="form-group"><label>CEP</label><input type="text" id="u-cep" placeholder="00000-000" maxlength="9" oninput="buscarCep(this.value)" /></div>
+              <div class="form-group"><label>Endereço</label><input type="text" id="u-endereco" placeholder="Preenchido automaticamente" readonly style="background:var(--cinza-100)" /></div>
+            </div>
+            <div class="form-row">
+              <div class="form-group"><label>Latitude</label><input type="text" id="u-lat" placeholder="-23.456700" /></div>
+              <div class="form-group"><label>Longitude</label><input type="text" id="u-lng" placeholder="-46.789000" /></div>
+            </div>
+            <p style="font-size:11px;color:var(--cinza-500);margin-bottom:12px">💡 Digite o CEP para preencher endereço e coordenadas automaticamente.</p>
+            <button class="btn btn-primary" onclick="cadastrarUnidade()" style="width:100%">✅ Cadastrar Unidade</button>
+          </div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-hd"><h2>🔑 Credenciais</h2></div>
+        <div class="card-body" style="font-size:13px;color:var(--cinza-700);line-height:1.9">
+          <p>Configure as credenciais no arquivo <code style="background:var(--cinza-200);padding:1px 5px;border-radius:3px">server.js</code>:</p>
+          <p><strong>Cliente:</strong> <code style="background:var(--cinza-200);padding:1px 5px;border-radius:3px">AUTH_USUARIO</code> / <code style="background:var(--cinza-200);padding:1px 5px;border-radius:3px">AUTH_SENHA</code></p>
+          <p><strong>Admin:</strong> <code style="background:var(--cinza-200);padding:1px 5px;border-radius:3px">AUTH_ADMIN</code> / <code style="background:var(--cinza-200);padding:1px 5px;border-radius:3px">AUTH_ADMIN_SENHA</code></p>
+          <p style="margin-top:8px;padding:8px 12px;background:var(--teal-pale);border-radius:var(--radius-sm);font-size:11px;color:var(--teal)">
+            Admin padrão: <strong>admin</strong> / <strong>conexao@admin2025</strong>
+          </p>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<div class="modal-geo" id="modal-geo">
+  <div class="modal-geo-box">
+    <div class="modal-geo-icon" id="geo-icon">📍</div>
+    <div class="modal-geo-title" id="geo-title">Verificando localização...</div>
+    <div class="modal-geo-msg"   id="geo-msg">Aguarde enquanto confirmamos que você está na unidade autorizada.</div>
+    <button class="modal-geo-btn" id="geo-btn" onclick="fecharModalGeo()" style="display:none">Entendido</button>
+  </div>
+</div>
+
+<div id="toasts"></div>
+
+<script>
+const socket = io();
+let listaAtual  = [];
+let wsConectado = false;
+let filtroAtual = 'todos';
+let secaoAtiva  = 'painel';
+let dispEnviados = 0, dispTotal = 0, dispInicio = null;
+
+// ── Sidebar mobile ───────────────────────────────────────────────────────────
+function toggleSidebar() {
+  const sb = document.getElementById('sidebar');
+  const ov = document.getElementById('sidebar-overlay');
+  sb.classList.toggle('aberta');
+  ov.classList.toggle('visivel');
+}
+function fecharSidebar() {
+  document.getElementById('sidebar').classList.remove('aberta');
+  document.getElementById('sidebar-overlay').classList.remove('visivel');
+}
+
+// ── WhatsApp ─────────────────────────────────────────────────────────────────
+socket.on('whatsapp_status', ({ status }) => {
+  wsConectado = status === 'conectado';
+  const badge = document.getElementById('badge-status');
+  badge.className = status;
+  document.getElementById('badge-texto').textContent = {
+    conectado:'Conectado', aguardando_qr:'Aguardando QR', desconectado:'Desconectado'
+  }[status] || status;
+  if (status === 'conectado') {
+    document.getElementById('qr-img').style.display         = 'none';
+    document.getElementById('qr-placeholder').style.display = 'none';
+    document.getElementById('qr-conectado').style.display   = 'block';
+    document.getElementById('qr-instrucao').style.display   = 'none';
+  } else {
+    document.getElementById('qr-img').style.display         = 'none';
+    document.getElementById('qr-placeholder').style.display = 'flex';
+    document.getElementById('qr-conectado').style.display   = 'none';
+    document.getElementById('qr-instrucao').style.display   = 'block';
+  }
+  atualizarBotoes();
+});
+socket.on('qr_code', ({ qr }) => {
+  const img = document.getElementById('qr-img');
+  img.src = qr; img.style.display = 'block';
+  document.getElementById('qr-placeholder').style.display = 'none';
+  document.getElementById('qr-conectado').style.display   = 'none';
+});
+
+// ── Dados ─────────────────────────────────────────────────────────────────────
+socket.on('lista_atualizada', lista => { listaAtual = lista; renderTabela(); atualizarStats(); atualizarBotoes(); });
+socket.on('resposta_atualizada', item => {
+  const idx = listaAtual.findIndex(r => r.id === item.id);
+  if (idx !== -1) listaAtual[idx] = item;
+  renderTabela(); atualizarStats();
+  const label = { confirmado:'✅ Confirmado', remarcar:'🔄 Remarcar', resposta_livre:'💬 Resp. Livre' }[item.status] || item.status;
+  toast(`${item.nome}: ${label}`, item.status === 'confirmado' ? 'success' : 'warning');
+  // Atualiza dashboard e insights em tempo real se estiverem abertos
+  if (secaoAtiva === 'dashboard') carregarDashboard(filtroDbAtivo);
+  if (secaoAtiva === 'insights')  carregarInsights();
+  if (secaoAtiva === 'pendentes') carregarPendentes();
+});
+
+// ── Progresso ─────────────────────────────────────────────────────────────────
+// Sincroniza com navegadores que já estavam abertos durante o disparo
+socket.on('disparo_sync', (state) => {
+  if (!state.ativo) return;
+  dispTotal    = state.total;
+  dispEnviados = state.enviados;
+  dispInicio   = state.inicio;
+  document.getElementById('progresso-wrap').classList.add('visivel');
+  document.getElementById('log-wrap').style.display = 'block';
+  atualizarProgresso();
+  // Garante que a lista está atualizada ao sincronizar estado do disparo
+  carregarLista();
+});
+socket.on('disparo_progresso', ({ id, nome, enviados, total, inicio }) => {
+  if (enviados !== undefined) { dispEnviados = enviados; dispTotal = total; }
+  else dispEnviados++;
+  if (inicio && !dispInicio) dispInicio = inicio;
+  addLog(`📤 ${nome}`);
+  atualizarProgresso();
+  // Tenta por id, depois por nome caso listaAtual esteja desatualizada
+  let idx = listaAtual.findIndex(r => r.id === id);
+  if (idx === -1) idx = listaAtual.findIndex(r => r.nome === nome);
+  if (idx !== -1) {
+    listaAtual[idx].disparado = true;
+    listaAtual[idx].disparadoEm = listaAtual[idx].disparadoEm || new Date().toLocaleString('pt-BR');
+    renderTabela();
+  } else {
+    // Lista desatualizada — recarrega do servidor
+    carregarLista();
+  }
+});
+socket.on('disparo_pausa', ({ mensagem, enviados, total }) => {
+  const el = document.getElementById('pausa-aviso');
+  el.textContent = `⏸️ ${mensagem} — ${enviados}/${total}`;
+  el.classList.add('visivel');
+  addLog(`⏸️ ${mensagem}`);
+});
+socket.on('disparo_erro',     ({ nome, erro }) => { addLog(`❌ ${nome}: ${erro}`); toast(`Erro: ${nome}`, 'error'); });
+socket.on('disparo_concluido',({ total }) => {
+  addLog(`✅ Concluído! ${total} mensagens.`);
+  toast(`Disparo concluído! ${total} mensagens.`, 'success');
+  document.getElementById('progresso-wrap').classList.remove('visivel');
+  document.getElementById('pausa-aviso').classList.remove('visivel');
+  dispTotal = dispEnviados = 0; dispInicio = null;
+  atualizarBotoes();
+});
+socket.on('lote_criado',     () => { carregarLotes(); });
+socket.on('lote_atualizado', () => { carregarLotes(); });
+
+function iniciarProgresso(total) {
+  dispTotal = total; dispEnviados = 0; dispInicio = Date.now();
+  document.getElementById('progresso-wrap').classList.add('visivel');
+  document.getElementById('pausa-aviso').classList.remove('visivel');
+  document.getElementById('log-wrap').style.display = 'block';
+  atualizarProgresso();
+}
+function atualizarProgresso() {
+  if (!dispTotal) return;
+  const pct = Math.round(dispEnviados / dispTotal * 100);
+  document.getElementById('prog-fill').style.width      = pct + '%';
+  document.getElementById('prog-label').textContent     = `🚀 Disparando... ${dispEnviados}/${dispTotal}`;
+  if (dispEnviados > 0 && dispInicio) {
+    const elapsed = (Date.now() - dispInicio) / 1000;
+    const rest    = Math.round((dispTotal - dispEnviados) * (elapsed / dispEnviados) + Math.floor((dispTotal - dispEnviados) / 50) * 5 * 60);
+    document.getElementById('prog-tempo').textContent = `⏱ ~${fmt(rest)} restantes`;
+  }
+  document.getElementById('prog-detalhe').textContent = `${pct}% · ${dispTotal - dispEnviados} restantes`;
+}
+function fmt(s) {
+  if (s < 60) return s + 's';
+  if (s < 3600) return Math.floor(s/60) + 'min ' + (s%60) + 's';
+  return Math.floor(s/3600) + 'h ' + Math.floor((s%3600)/60) + 'min';
+}
+
+// ── Navegação ─────────────────────────────────────────────────────────────────
+function setSecao(id) {
+  secaoAtiva = id;
+  document.querySelectorAll('.secao').forEach(s => s.classList.remove('ativa'));
+  document.getElementById('secao-' + id).classList.add('ativa');
+  document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('ativo'));
+  document.getElementById('nav-' + id).classList.add('ativo');
+  if (id === 'historico') carregarLotes();
+}
+
+// ── Tabela ────────────────────────────────────────────────────────────────────
+const badgeMap = {
+  aguardando:     `<span class="badge badge-aguardando"><span class="badge-dot"></span>Aguardando</span>`,
+  confirmado:     `<span class="badge badge-confirmado"><span class="badge-dot"></span>Confirmado</span>`,
+  remarcar:       `<span class="badge badge-remarcar"><span class="badge-dot"></span>Remarcar</span>`,
+  resposta_livre: `<span class="badge badge-resposta_livre"><span class="badge-dot"></span>Resp. Livre</span>`,
+};
+function renderTabela() {
+  const tbody = document.getElementById('tbody');
+  const empty = document.getElementById('empty-state');
+  let lista = filtroAtual === 'todos' ? listaAtual : listaAtual.filter(r => r.status === filtroAtual);
+  document.getElementById('tabela-sub').textContent = `(${lista.length}${lista.length !== listaAtual.length ? ' de ' + listaAtual.length : ''})`;
+  if (!listaAtual.length) { tbody.innerHTML = ''; empty.style.display = 'block'; return; }
+  empty.style.display = 'none';
+  if (!lista.length) { tbody.innerHTML = `<tr><td colspan="11" style="text-align:center;padding:24px;color:var(--cinza-500)">Nenhum registro com este filtro.</td></tr>`; return; }
+  tbody.innerHTML = lista.map(r => `
+    <tr class="linha-${r.status}">
+      <td><strong style="font-size:12px">${esc(r.nome)}</strong></td>
+      <td><a href="https://wa.me/55${r.telefone}" target="_blank" style="color:var(--teal);text-decoration:none;font-weight:500">${esc(r.telefone)}</a></td>
+      <td style="white-space:nowrap">${esc(r.data)}<br><small style="color:var(--cinza-500)">${esc(r.diaSemana||'')}</small></td>
+      <td><strong>${esc(r.hora)}</strong></td>
+      <td style="font-size:10px;color:var(--cinza-700);max-width:130px">${esc(r.doutor||'')}</td>
+      <td style="font-size:10px">${esc(r.procedimento||'')}</td>
+      <td>${badgeMap[r.status]||r.status}</td>
+      <td style="font-size:11px">${esc(r.resposta)||'<span style="color:var(--cinza-300)">—</span>'}</td>
+      <td style="font-size:10px;white-space:nowrap;color:var(--cinza-500)">${esc(r.respondidoEm)||'—'}</td>
+      <td style="font-size:10px">${r.disparado ? `<span style="color:var(--verde);font-weight:700">✓</span> <span style="font-size:9px;color:var(--cinza-500)">${esc(r.disparadoEm||'')}</span>` : '<span style="color:var(--cinza-300)">—</span>'}</td>
+      <td><button class="btn btn-danger btn-sm" onclick="deletar(${r.id})">✕</button></td>
+    </tr>`).join('');
+}
+function atualizarStats() {
+  document.getElementById('st-total').textContent      = listaAtual.length;
+  document.getElementById('st-aguardando').textContent = listaAtual.filter(r=>r.status==='aguardando').length;
+  document.getElementById('st-confirmado').textContent = listaAtual.filter(r=>r.status==='confirmado').length;
+  document.getElementById('st-remarcar').textContent   = listaAtual.filter(r=>r.status==='remarcar').length;
+  document.getElementById('st-livre').textContent      = listaAtual.filter(r=>r.status==='resposta_livre').length;
+  const n = listaAtual.filter(r=>r.status==='aguardando').length;
+  const b = document.getElementById('nav-badge');
+  b.textContent = n; b.style.display = n > 0 ? '' : 'none';
+}
+function atualizarBotoes() {
+  const pend    = listaAtual.filter(r => !r.disparado && r.status==='aguardando').length;
+  const semResp = listaAtual.filter(r =>  r.disparado && r.status==='aguardando').length;
+  const btnD = document.getElementById('btn-disparar');
+  const btnR = document.getElementById('btn-reenviar');
+  btnD.disabled = !wsConectado || pend === 0;
+  btnD.textContent = wsConectado ? `🚀 Disparar (${pend})` : '🔒 Desconectado';
+
+  // Botão Continuar — aparece quando há pacientes não disparados E já houve algum disparo
+  const naoDisparados = listaAtual.filter(r => !r.disparado && r.status === 'aguardando').length;
+  const jaDispararamAlgum = listaAtual.some(r => r.disparado);
+  const btnC = document.getElementById('btn-continuar');
+  if (btnC) {
+    if (naoDisparados > 0 && jaDispararamAlgum) {
+      btnC.style.display = 'inline-flex';
+      btnC.textContent = `▶️ Continuar (${naoDisparados})`;
+      btnC.disabled = !wsConectado;
+      btnC.title = !wsConectado ? 'Aguardando conexão WhatsApp' : '';
+      btnC.style.opacity = wsConectado ? '1' : '0.5';
+    } else {
+      btnC.style.display = 'none';
+    }
+  }
+  btnR.disabled = !wsConectado || semResp === 0;
+  btnR.textContent = `🔁 Reenviar (${semResp})`;
+}
+function setFiltro(f) {
+  filtroAtual = f;
+  document.querySelectorAll('.filtro').forEach(b => b.classList.toggle('ativo', b.dataset.filtro === f));
+  document.querySelectorAll('[id^="st-card-"]').forEach(c => c.classList.remove('ativo'));
+  const card = document.getElementById('st-card-' + f);
+  if (card) card.classList.add('ativo');
+  renderTabela();
+}
+
+// ── Importar ──────────────────────────────────────────────────────────────────
+const fileInput = document.getElementById('file-input');
+const dropZone  = document.getElementById('drop-zone');
+fileInput.addEventListener('change', () => { if (fileInput.files[0]) upload(fileInput.files[0]); });
+dropZone.addEventListener('dragover',  e => { e.preventDefault(); dropZone.classList.add('drag-over'); });
+dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag-over'));
+dropZone.addEventListener('drop', e => {
+  e.preventDefault(); dropZone.classList.remove('drag-over');
+  if (e.dataTransfer.files[0]) upload(e.dataTransfer.files[0]);
+});
+async function upload(file) {
+  const msg = document.getElementById('import-msg');
+  msg.style.color = 'var(--cinza-500)'; msg.textContent = '⏳ Processando...';
+  const fd = new FormData(); fd.append('planilha', file);
+  try {
+    const data = await (await fetch('/api/importar', { method:'POST', body:fd })).json();
+    if (data.erro) { msg.style.color='var(--vermelho)'; msg.textContent='❌ '+data.erro; }
+    else {
+      msg.style.color = 'var(--verde)';
+      msg.textContent = `✅ ${data.importados} importados${data.ignorados>0?` · ${data.ignorados} ignorados`:''}`;
+      toast(`${data.importados} pacientes importados!`, 'success');
+      setSecao('painel');
+    }
+  } catch { msg.style.color='var(--vermelho)'; msg.textContent='❌ Erro.'; }
+  fileInput.value = '';
+}
+
+// ── Ações ─────────────────────────────────────────────────────────────────────
+// ── Agendamento ─────────────────────────────────────────────────────────────
+function abrirModalAgendamento() {
+  const modal = document.getElementById('modal-agendamento');
+  modal.style.display = 'flex';
+  // Pré-preenche com próximo horário redondo (próxima hora cheia em SP)
+  const agora = new Date(new Date().toLocaleString('en-US', { timeZone: 'America/Sao_Paulo' }));
+  agora.setHours(agora.getHours() + 1, 0, 0, 0);
+  const local = new Date(agora.getTime() - agora.getTimezoneOffset() * 60000);
+  document.getElementById('input-agendamento').value = local.toISOString().slice(0,16);
+  document.getElementById('agendamento-erro').style.display = 'none';
+  carregarAgendamentoAtual();
+}
+
+function fecharModalAgendamento() {
+  document.getElementById('modal-agendamento').style.display = 'none';
+}
+
+async function carregarAgendamentoAtual() {
+  try {
+    const r = await fetch('/api/agendamento');
+    const d = await r.json();
+    const ativo = document.getElementById('agendamento-ativo');
+    const form  = document.getElementById('agendamento-form');
+    if (d.agendamento) {
+      const dt = new Date(d.agendamento.dataHora);
+      document.getElementById('agendamento-ativo-hora').textContent =
+        dt.toLocaleDateString('pt-BR') + ' às ' + dt.toLocaleTimeString('pt-BR', { hour:'2-digit', minute:'2-digit' });
+      ativo.style.display = 'block';
+      form.style.display  = 'none';
+    } else {
+      ativo.style.display = 'none';
+      form.style.display  = 'block';
+    }
+  } catch(e) {}
+}
+
+async function confirmarAgendamento() {
+  const val = document.getElementById('input-agendamento').value;
+  const erroEl = document.getElementById('agendamento-erro');
+  erroEl.style.display = 'none';
+  if (!val) { erroEl.textContent = 'Selecione data e hora.'; erroEl.style.display='block'; return; }
+  const r = await fetch('/api/agendamento', {
+    method: 'POST',
+    headers: { 'Content-Type':'application/json' },
+    body: JSON.stringify({ dataHora: val })
+  });
+  const d = await r.json();
+  if (!r.ok) { erroEl.textContent = d.erro || 'Erro ao agendar.'; erroEl.style.display='block'; return; }
+  fecharModalAgendamento();
+  const dt = new Date(val);
+  toast('Disparo agendado para ' + dt.toLocaleDateString('pt-BR') + ' às ' + dt.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}), 'success');
+  atualizarBtnAgendar(val);
+}
+
+async function cancelarAgendamento() {
+  await fetch('/api/agendamento', { method: 'DELETE' });
+  fecharModalAgendamento();
+  toast('Agendamento cancelado.', 'warning');
+  atualizarBtnAgendar(null);
+}
+
+function atualizarBtnAgendar(dataHora) {
+  const btn = document.getElementById('btn-agendar');
+  if (!btn) return;
+  if (dataHora) {
+    const dt = new Date(dataHora);
+    btn.textContent = '📅 ' + dt.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
+    btn.style.borderColor = 'var(--teal)';
+    btn.style.color       = 'var(--teal)';
+  } else {
+    btn.textContent = '📅';
+    btn.style.borderColor = '';
+    btn.style.color       = '';
+  }
+}
+
+// Socket — atualiza botão quando agendamento muda
+
+// ── LIDs Pendentes (admin) ───────────────────────────────────────────────────
+async function carregarPendentes() {
+  const div = document.getElementById('lista-pendentes');
+  if (!div) return;
+  div.innerHTML = '<p style="color:var(--cinza-400);font-size:13px">Carregando...</p>';
+  try {
+    const r = await fetch('/api/pendentes');
+    const lista = await r.json();
+    const pacientes = listaAtual || [];
+
+    if (!lista.length) {
+      div.innerHTML = '<p style="color:var(--verde);font-size:13px">✅ Nenhum LID pendente.</p>';
+      return;
+    }
+
+    div.innerHTML = lista.map(p => `
+      <div style="border:1px solid var(--teal-pale);border-radius:var(--radius);padding:12px;background:#fff">
+        <div style="font-size:11px;color:var(--cinza-400);margin-bottom:4px">${p.lid}</div>
+        <div style="font-size:14px;font-weight:600;margin-bottom:8px">"${p.texto}"</div>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+          <select id="sel-${p.lid.replace('@','_')}" style="flex:1;min-width:180px;padding:6px;border:1px solid var(--cinza-300);border-radius:var(--radius-sm);font-size:13px">
+            <option value="">— Selecionar paciente —</option>
+            ${pacientes.map(pac => `<option value="${pac.telefone}">${pac.nome} (${pac.telefone})</option>`).join('')}
+          </select>
+          <button onclick="vincularLid('${p.lid}')" class="btn btn-success" style="font-size:12px;padding:6px 12px">Vincular</button>
+        </div>
+      </div>
+    `).join('');
+  } catch(e) {
+    div.innerHTML = '<p style="color:var(--vermelho);font-size:13px">Erro ao carregar.</p>';
+  }
+}
+
+async function vincularLid(lid) {
+  const key = lid.replace('@','_');
+  const sel = document.getElementById('sel-' + key);
+  if (!sel?.value) { toast('Selecione um paciente.', 'warning'); return; }
+  try {
+    const r = await fetch('/api/pendentes/vincular', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ lid, telefone: sel.value })
+    });
+    const d = await r.json();
+    if (r.ok) {
+      toast('✅ Vinculado com sucesso!', 'success');
+      carregarPendentes();
+      carregarLista();
+    } else {
+      toast(d.erro || 'Erro ao vincular.', 'error');
+    }
+  } catch(e) { toast('Erro: ' + e.message, 'error'); }
+}
+
+// ── Logs em tempo real (só admin) ────────────────────────────────────────────
+let autoscrollLog = true;
+let isAdmin = false;
+
+socket.on('server_log_history', (logs) => {
+  if (!isAdmin) return;
+  const term = document.getElementById('log-terminal');
+  if (!term || !logs || !logs.length) return;
+  logs.forEach(({ ts, msg, erro }) => {
+    const linha = document.createElement('div');
+    linha.style.cssText = `color:${erro?'#f85149':msg.includes('✅')||msg.includes('conectado')?'#3fb950':msg.includes('❌')||msg.includes('Erro')?'#f85149':msg.includes('⚠️')||msg.includes('LID')?'#d29922':msg.includes('📩')||msg.includes('🔁')||msg.includes('📅')?'#58a6ff':'#c9d1d9'}`;
+    linha.innerHTML = `<span style="color:#484f58;user-select:none">${ts} </span>${esc(msg)}`;
+    term.appendChild(linha);
+  });
+  if (autoscrollLog) term.scrollTop = term.scrollHeight;
+});
+
+socket.on('server_log', ({ ts, msg, erro }) => {
+  if (!isAdmin) return;
+  const term = document.getElementById('log-terminal');
+  if (!term) return;
+  const linha = document.createElement('div');
+  linha.style.cssText = `color:${erro?'#f85149':msg.includes('✅')||msg.includes('Confirmado')?'#3fb950':msg.includes('❌')||msg.includes('Erro')?'#f85149':msg.includes('⚠️')||msg.includes('LID')?'#d29922':msg.includes('📩')||msg.includes('🔁')||msg.includes('📅')?'#58a6ff':'#c9d1d9'}`;
+  linha.innerHTML = `<span style="color:#484f58;user-select:none">${ts} </span>${esc(msg)}`;
+  term.appendChild(linha);
+  if (autoscrollLog) term.scrollTop = term.scrollHeight;
+  // Limita a 500 linhas
+  while (term.children.length > 501) term.removeChild(term.children[1]);
+});
+
+function copiarLogs() {
+  const term = document.getElementById('log-terminal');
+  if (!term) return;
+  const linhas = Array.from(term.querySelectorAll('div'))
+    .map(d => d.textContent)
+    .join('\n');
+  navigator.clipboard.writeText(linhas).then(() => {
+    toast('✅ Log copiado para a área de transferência!', 'success');
+  }).catch(() => {
+    // Fallback para mobile
+    const ta = document.createElement('textarea');
+    ta.value = linhas;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand('copy');
+    document.body.removeChild(ta);
+    toast('✅ Log copiado!', 'success');
+  });
+}
+
+function limparLogs() {
+  const term = document.getElementById('log-terminal');
+  if (!term) return;
+  while (term.children.length > 1) term.removeChild(term.lastChild);
+}
+
+function toggleAutoscroll() {
+  autoscrollLog = !autoscrollLog;
+  const btn = document.getElementById('btn-autoscroll');
+  btn.textContent = autoscrollLog ? '↓ Auto' : '⏸ Parado';
+  btn.style.color = autoscrollLog ? 'var(--teal)' : 'var(--cinza-500)';
+  btn.style.borderColor = autoscrollLog ? 'var(--teal)' : 'var(--cinza-300)';
+}
+
+socket.on('agendamento_atualizado', ag => {
+  atualizarBtnAgendar(ag ? ag.dataHora : null);
+  toast(ag ? '📅 Disparo agendado' : '🗑️ Agendamento cancelado', ag ? 'success' : 'warning');
+});
+
+socket.on('disparo_iniciado_auto', ({ total, hora }) => {
+  toast(`📅 Disparo agendado iniciado (${total} pacientes)`, 'success');
+});
+
+// Carrega agendamento ao iniciar
+(async () => {
+  try {
+    const r = await fetch('/api/agendamento');
+    const d = await r.json();
+    if (d.agendamento) atualizarBtnAgendar(d.agendamento.dataHora);
+  } catch(e) {}
+})();
+
+async function continuarDisparo() {
+  const naoDisparados = listaAtual.filter(r => !r.disparado && r.status === 'aguardando');
+  if (!naoDisparados.length) { toast('Nenhum paciente pendente.', 'info'); return; }
+  if (dispTotal > 0) { toast('⏳ Disparo em andamento.', 'warning'); return; }
+  if (!confirm(`Continuar disparo para ${naoDisparados.length} paciente(s) que ainda não receberam?`)) return;
+  const btn = document.getElementById('btn-continuar');
+  if (btn) btn.disabled = true;
+  try {
+    const r = await fetch('/api/disparar/continuar', { method: 'POST' });
+    const d = await r.json();
+    if (!r.ok) { toast(d.erro || 'Erro ao continuar.', 'error'); return; }
+    toast(`▶️ Continuando para ${d.enviados} pacientes...`, 'success');
+  } catch(e) {
+    toast('Erro: ' + e.message, 'error');
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+async function disparar() {
+  if (!unidadeAtiva) {
+    mostrarSeletorUnidade(() => disparar());
+    return;
+  }
+  const btn = document.getElementById('btn-disparar');
+  btn.disabled = true; btn.textContent = '⏳ Iniciando...';
+  document.getElementById('log').innerHTML = '';
+  try {
+    const data = await (await fetch('/api/disparar', { method:'POST', headers:{'Content-Type':'application/json'}, body:'{}' })).json();
+    if (data.erro) { toast(data.erro, 'error'); atualizarBotoes(); }
+    else { toast(data.mensagem, 'info'); iniciarProgresso(data.enviados); }
+  } catch { toast('Erro ao iniciar.', 'error'); atualizarBotoes(); }
+}
+async function reenviar() {
+  const semResp = listaAtual.filter(r => r.disparado && r.status==='aguardando').length;
+  if (!confirm(`Reenviar para ${semResp} paciente(s) sem resposta?`)) return;
+  const btn = document.getElementById('btn-reenviar');
+  btn.disabled = true; btn.textContent = '⏳...';
+  try {
+    const data = await (await fetch('/api/reenviar', { method:'POST', headers:{'Content-Type':'application/json'}, body:'{}' })).json();
+    if (data.erro) { toast(data.erro, 'error'); atualizarBotoes(); }
+    else { toast(data.mensagem, 'info'); iniciarProgresso(data.enviados); }
+  } catch { toast('Erro.', 'error'); atualizarBotoes(); }
+}
+async function exportar() {
+  if (!listaAtual.length) { toast('Nenhum dado.', 'error'); return; }
+  if (dispTotal > 0) { toast('⏳ Disparo em andamento. Aguarde o fim para exportar.', 'warning'); return; }
+  window.location.href = '/api/exportar';
+  toast('Gerando planilha...', 'info');
+}
+async function deletar(id) { await fetch('/api/agendamentos/' + id, { method:'DELETE' }); }
+async function limpar() {
+  if (!confirm('Apagar todos os agendamentos?')) return;
+  await fetch('/api/agendamentos', { method:'DELETE' });
+  toast('Lista limpa.', 'info');
+}
+async function desconectar() {
+  if (!confirm('Isso vai desconectar o WhatsApp e gerar um novo QR Code. Continuar?')) return;
+  try {
+    // Atualiza UI imediatamente — não espera o servidor
+    document.getElementById('qr-img').style.display         = 'none';
+    document.getElementById('qr-conectado').style.display   = 'none';
+    document.getElementById('qr-placeholder').style.display = 'flex';
+    document.getElementById('qr-placeholder').innerHTML     = '⏳ Gerando novo QR...';
+    document.getElementById('qr-instrucao').style.display   = 'block';
+    const badge = document.getElementById('badge-status');
+    badge.className = 'aguardando_qr';
+    document.getElementById('badge-texto').textContent = 'Reconectando...';
+    await fetch('/api/desconectar', { method:'POST' });
+    toast('Reconectando... QR aparece em instantes.', 'info');
+  } catch { toast('Erro ao desconectar.', 'error'); }
+}
+
+// ── Histórico ─────────────────────────────────────────────────────────────────
+const detalhesCache = {};
+async function carregarLotes() {
+  const div = document.getElementById('lotes-lista');
+  try {
+    const lotes = await (await fetch('/api/lotes')).json();
+    if (!lotes.length) { div.innerHTML = '<div class="sem-lotes">📭 Nenhum lote enviado ainda.</div>'; return; }
+    div.innerHTML = lotes.map(l => `
+      <div class="lote-card" id="lote-${l.id}">
+        <div class="lote-hd" onclick="toggleLote(${l.id})">
+          <span class="lote-data">📅 ${l.data} às ${l.hora}</span>
+          <span class="lote-tipo ${l.tipo==='reenvio'?'reenvio':''}">${l.tipo==='reenvio'?'🔁 Reenvio':'🚀 Disparo'}</span>
+          <span style="font-size:10px;font-weight:600;color:${l.concluido?'var(--verde)':'var(--amarelo)'}">${l.concluido?'✅ Concluído':'⏳ Em andamento'}</span>
+          <div class="lote-nums">
+            <div class="lote-num totl"><div class="n">${l.enviados}</div><div class="l">Enviados</div></div>
+            <div class="lote-num conf"><div class="n">${l.confirmados}</div><div class="l">Confirm.</div></div>
+            <div class="lote-num remc"><div class="n">${l.remarcar}</div><div class="l">Remarcar</div></div>
+            <div class="lote-num agrd"><div class="n">${l.aguardando}</div><div class="l">Sem resp.</div></div>
+            <div class="lote-num livr"><div class="n">${l.livre||0}</div><div class="l">Resp. livre</div></div>
+          </div>
+          <button class="btn btn-export btn-sm" onclick="event.stopPropagation();exportarLote(${l.id})">⬇️</button>
+          <button class="btn btn-danger btn-sm" onclick="event.stopPropagation();excluirLote(${l.id})" title="Excluir lote">🗑️</button>
+        </div>
+        <div class="lote-body" id="lote-body-${l.id}">
+          <div style="text-align:center;padding:16px;color:var(--cinza-500);font-size:12px">Carregando...</div>
+        </div>
+      </div>`).join('');
+  } catch { div.innerHTML = '<div class="sem-lotes">❌ Erro ao carregar.</div>'; }
+}
+async function toggleLote(id) {
+  const body = document.getElementById(`lote-body-${id}`);
+  if (body.classList.contains('aberto')) { body.classList.remove('aberto'); return; }
+  body.classList.add('aberto');
+  if (detalhesCache[id]) return;
+  detalhesCache[id] = true;
+  try {
+    const lote = await (await fetch(`/api/lotes/${id}`)).json();
+    body.innerHTML = `<div class="table-wrap"><table class="lote-table">
+      <thead><tr><th>Nome</th><th>Telefone</th><th>Data</th><th>Hora</th><th>Profissional</th><th>Status</th><th>Resposta</th><th>Respondido em</th></tr></thead>
+      <tbody>${lote.pacientes.map(p => `
+        <tr class="linha-${p.status}">
+          <td><strong>${esc(p.nome)}</strong></td>
+          <td><a href="https://wa.me/55${p.telefone}" target="_blank" style="color:var(--teal);text-decoration:none;font-weight:500">${esc(p.telefone)}</a></td>
+          <td>${esc(p.data)}</td><td>${esc(p.hora)}</td>
+          <td style="font-size:10px">${esc(p.doutor||'')}</td>
+          <td>${badgeMap[p.status]||p.status}</td>
+          <td>${esc(p.resposta)||'<span style="color:var(--cinza-300)">—</span>'}</td>
+          <td style="font-size:10px">${esc(p.respondidoEm)||'—'}</td>
+        </tr>`).join('')}
+      </tbody></table></div>`;
+  } catch { body.innerHTML = '<p style="padding:12px;color:var(--vermelho)">Erro ao carregar.</p>'; }
+}
+async function exportarLote(id) {
+  window.location.href = `/api/lotes/${id}/exportar`;
+  toast('Gerando planilha...', 'info');
+}
+
+// ── Log ───────────────────────────────────────────────────────────────────────
+function addLog(txt) {
+  const div = document.getElementById('log');
+  const p = document.createElement('p'); p.textContent = txt;
+  div.appendChild(p); div.scrollTop = div.scrollHeight;
+}
+
+// ── Toast ─────────────────────────────────────────────────────────────────────
+function toast(msg, tipo='info') {
+  const el = document.createElement('div');
+  el.className = `toast toast-${tipo}`; el.textContent = msg;
+  document.getElementById('toasts').appendChild(el);
+  setTimeout(() => el.remove(), 4500);
+}
+
+// ── Auth ──────────────────────────────────────────────────────────────────────
+async function logout() {
+  if (!confirm('Deseja sair?')) return;
+  await fetch('/api/logout', { method:'POST' });
+  window.location.href = '/login.html';
+}
+
+function esc(s) { return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+  // ── Dashboard ─────────────────────────────────────────────────────────────────
+  let filtroDbAtivo = 'tudo';
+
+  function setFiltroDb(periodo, btn) {
+    filtroDbAtivo = periodo;
+    document.querySelectorAll('.db-filtro').forEach(b => b.classList.remove('ativo'));
+    btn.classList.add('ativo');
+    const customWrap = document.getElementById('db-custom-wrap');
+    customWrap.classList.toggle('visivel', periodo === 'custom');
+    if (periodo !== 'custom') carregarDashboard(periodo);
+  }
+
+  function aplicarFiltroCustom() {
+    const de  = document.getElementById('db-de').value;
+    const ate = document.getElementById('db-ate').value;
+    if (!de || !ate) { toast('Selecione as duas datas.', 'error'); return; }
+    carregarDashboard('custom', de, ate);
+  }
+
+  async function carregarDashboard(periodo, de, ate) {
+    try {
+      let url = '/api/dashboard?periodo=' + (periodo||'hoje');
+      if (de && ate) url += '&de='+de+'&ate='+ate;
+      const d = await (await fetch(url)).json();
+
+      // KPIs
+      document.getElementById('kpi-enviadas').textContent      = d.total || 0;
+      document.getElementById('kpi-confirmacoes').textContent   = d.confirmados || 0;
+      document.getElementById('kpi-reagendamentos').textContent = d.remarcar || 0;
+      document.getElementById('kpi-semresposta').textContent    = d.semResp || 0;
+      document.getElementById('kpi-tx-confirm').textContent     = (d.txConfirmacao||0) + '%';
+      document.getElementById('kpi-tx-resp').textContent        = (d.txResposta||0) + '%';
+      document.getElementById('kpi-tx-reag').textContent        = (d.txReagendamento||0) + '%';
+      document.getElementById('kpi-livre').textContent          = d.livre || 0;
+
+      // Donut
+      const total = d.total || 0;
+      document.getElementById('donut-confirm').textContent  = (d.confirmados||0) + ' (' + (d.txConfirmacao||0) + '%)';
+      document.getElementById('donut-remarcar').textContent = (d.remarcar||0) + ' (' + (d.txReagendamento||0) + '%)';
+      document.getElementById('donut-semresp').textContent  = (d.semResp||0) + ' (' + (total ? Math.round((d.semResp||0)/total*100) : 0) + '%)';
+      document.getElementById('donut-livre').textContent    = (d.livre||0) + ' (' + (total ? Math.round((d.livre||0)/total*100) : 0) + '%)';
+
+      // Donut SVG
+      if (total > 0) {
+        const fatias = [
+          { v: d.confirmados||0, cor: 'var(--verde)' },
+          { v: d.remarcar||0,    cor: 'var(--laranja)' },
+          { v: d.semResp||0,     cor: 'var(--amarelo)' },
+          { v: d.livre||0,       cor: 'var(--roxo)' },
+        ];
+        let offset = 25; // começa do topo
+        const r = 45, circ = 2 * Math.PI * r;
+        let svgPaths = '';
+        fatias.forEach(f => {
+          const pct = f.v / total;
+          const dash = pct * circ;
+          svgPaths += `<circle cx="60" cy="60" r="${r}" fill="none" stroke="${f.cor}" stroke-width="18" stroke-dasharray="${dash} ${circ - dash}" stroke-dashoffset="${-offset * circ / 100}" transform="rotate(-90 60 60)"/>`;
+          offset += pct * 100;
+        });
+        const svgEl = document.querySelector('.donut-svg');
+        if (svgEl) svgEl.innerHTML = svgPaths + `<text x="60" y="55" text-anchor="middle" font-size="13" font-weight="800" fill="var(--cinza-700)">${total}</text><text x="60" y="70" text-anchor="middle" font-size="10" fill="var(--cinza-500)">total</text>`;
+      }
+
+      // Gráfico de evolução por lote
+      const evolEl = document.getElementById('grafico-evolucao');
+      if (d.lotes && d.lotes.length) {
+        const maxVal = Math.max(...d.lotes.map(l => l.total), 1);
+        evolEl.innerHTML = d.lotes.slice(-10).map(l => `
+          <div class="barra-wrap">
+            <div class="barra-val">${l.total}</div>
+            <div style="display:flex;gap:2px;align-items:flex-end;height:100%;width:100%">
+              <div class="barra" style="background:var(--verde);height:${l.confirmados/maxVal*100}%;flex:1" title="Confirm: ${l.confirmados}"></div>
+              <div class="barra" style="background:var(--laranja);height:${l.remarcar/maxVal*100}%;flex:1" title="Remarcar: ${l.remarcar}"></div>
+              <div class="barra" style="background:var(--amarelo);height:${l.aguardando/maxVal*100}%;flex:1" title="Sem resp: ${l.aguardando}"></div>
+            </div>
+            <div class="barra-label">${l.hora}</div>
+          </div>`).join('');
+      } else {
+        evolEl.innerHTML = '<div class="grafico-zero">📭 Nenhum lote no período</div>';
+      }
+
+    } catch(e) { console.error('Erro dashboard:', e); }
+  }
+
+  async function carregarInsights() {
+    const container = document.getElementById('insights-container');
+    if (!container) return;
+    container.innerHTML = '<div style="text-align:center;padding:2rem;color:var(--cinza-500);font-size:13px">Carregando insights...</div>';
+    try {
+      const [dRes, iRes] = await Promise.all([
+        fetch('/api/dashboard?periodo=tudo'),
+        fetch('/api/insights')
+      ]);
+      const data    = await dRes.json();
+      const ins     = await iRes.json();
+
+      const total    = data.total     || 0;
+      const confirm  = data.confirmados || 0;
+      const remarcar = data.remarcar  || 0;
+      const semResp  = data.semResp   || 0;
+      const livre    = data.livre     || 0;
+      const txConf   = data.txConfirmacao || 0;
+      const txResp   = data.txResposta    || 0;
+      const META     = 30;
+
+      const rm = ins.rankingMedicos  || [];
+      const rp = ins.rankingProcs    || [];
+      const rd = ins.rankingDias     || [];
+      const rh = ins.rankingHorarios || [];
+
+      const melhorMedico = rm[0] || null;
+      const piorMedico   = rm.slice().sort((a,b) => b.txSemResp - a.txSemResp)[0] || null;
+      const melhorProc   = rp[0] || null;
+      const piorProc     = rp.length > 1 ? rp[rp.length-1] : null;
+      const melhorDia    = rd.length ? rd[rd.length-1] : null;
+      const piorDia      = rd.length ? rd[0] : null;
+      const melhorHora   = rh.length ? rh.slice().sort((a,b) => a.pct - b.pct)[0] : null;
+      const piorHora     = rh.length ? rh[0] : null;
+      const recupEst     = total > 0 ? Math.round(semResp * (txResp / 100)) : 0;
+
+      const resumo = total === 0
+        ? 'Nenhum dado disponível. Realize um disparo para começar a gerar inteligência.'
+        : `Durante o período analisado foram enviados ${total} lembretes. A taxa de confirmação foi de ${txConf}%, com ${semResp} paciente${semResp!==1?'s':''} ainda sem resposta.${melhorHora ? ` Os envios realizados entre ${melhorHora.faixa} tiveram melhor desempenho.` : ''}${recupEst > 0 ? ` Existe oportunidade de recuperar aproximadamente ${recupEst} paciente${recupEst!==1?'s':''} com uma nova campanha.` : ''}`;
+
+      const card = (icon, bg, cor, title, val, desc, extra='') => `
+        <div style="background:var(--branco);border:1px solid var(--teal-pale);border-radius:var(--radius);padding:16px;display:flex;flex-direction:column;gap:6px">
+          <div style="display:flex;align-items:center;gap:8px;margin-bottom:2px">
+            <div style="width:32px;height:32px;border-radius:var(--radius-sm);background:${bg};display:flex;align-items:center;justify-content:center;font-size:16px;flex-shrink:0">${icon}</div>
+            <span style="font-size:12px;font-weight:600;color:var(--cinza-500);text-transform:uppercase;letter-spacing:.4px">${title}</span>
+          </div>
+          <div style="font-size:26px;font-weight:800;color:var(--texto);line-height:1.1">${val}</div>
+          <div style="font-size:13px;color:var(--cinza-700);line-height:1.6">${desc}</div>
+          ${extra}
+        </div>`;
+
+      const sem = (val, msg) => `<div style="font-size:13px;color:var(--cinza-500);padding:.5rem 0">${val ? '' : msg}</div>`;
+
+      const pct2fill = (v, max) => `<div style="height:6px;background:var(--cinza-200);border-radius:99px;overflow:hidden;margin:.5rem 0"><div style="height:6px;border-radius:99px;background:var(--teal);width:${Math.min(Math.round(v/max*100),100)}%"></div></div>`;
+
+      container.innerHTML = `
+        <div style="font-family:inherit">
+
+          <div style="background:var(--cinza-100);border:1px solid var(--teal-pale);border-radius:var(--radius);padding:16px 20px;margin-bottom:16px">
+            <div style="font-size:10px;font-weight:700;letter-spacing:.7px;text-transform:uppercase;color:var(--cinza-500);margin-bottom:6px">💡 resumo executivo</div>
+            <div style="font-size:14px;color:var(--texto);line-height:1.7">${resumo}</div>
+          </div>
+
+          <div style="font-size:10px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;color:var(--cinza-500);margin:16px 0 8px">situação atual</div>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px;margin-bottom:10px">
+            ${card('🚨','#FFF3DC','#E8A020','pacientes em risco', semResp,
+              `${total>0?Math.round(semResp/total*100):0}% do total enviado ainda não respondeu${semResp>0?' e pode exigir nova tentativa.':'.'}`,
+              semResp>0?`<button style="margin-top:4px;padding:5px 10px;border-radius:var(--radius-sm);border:1px solid var(--cinza-300);background:var(--branco);font-size:12px;font-weight:700;cursor:pointer" onclick="setFiltro('aguardando');setSecao('painel')">Ver no painel →</button>`:''
+            )}
+            ${card('📈','#D4F5E6','#1a7a4a','oportunidade de recuperação', recupEst,
+              recupEst>0 ? `Pacientes estimados recuperáveis com nova campanha (base: taxa histórica de ${txResp}%).` : 'Realize mais disparos para calibrar a estimativa.'
+            )}
+          </div>
+
+          <div style="font-size:10px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;color:var(--cinza-500);margin:16px 0 8px">meta de confirmação</div>
+          <div style="background:var(--branco);border:1px solid var(--teal-pale);border-radius:var(--radius);padding:16px;margin-bottom:10px">
+            <div style="display:flex;align-items:baseline;gap:12px;margin-bottom:8px">
+              <span style="font-size:28px;font-weight:800;color:${txConf>=META?'var(--verde)':'var(--teal)'}">${txConf}%</span>
+              <span style="font-size:13px;color:var(--cinza-500)">taxa atual</span>
+              <span style="font-size:13px;color:var(--cinza-300)">→</span>
+              <span style="font-size:20px;font-weight:700;color:var(--cinza-500)">${META}%</span>
+              <span style="font-size:13px;color:var(--cinza-500)">meta</span>
+            </div>
+            <div style="position:relative;height:8px;background:var(--cinza-200);border-radius:99px;margin:.5rem 0">
+              <div style="position:absolute;left:0;top:0;height:8px;border-radius:99px;background:${txConf>=META?'var(--verde)':'var(--teal)'};width:${Math.min(Math.round(txConf/META*100),100)}%"></div>
+              <div style="position:absolute;right:0;top:-4px;width:2px;height:16px;background:var(--cinza-500);border-radius:1px"></div>
+            </div>
+            <div style="font-size:13px;color:var(--cinza-700)">
+              ${txConf>=META ? `Meta atingida. Taxa ${txConf-META} pontos acima do objetivo.` : `Faltam <strong>${META-txConf} pontos percentuais</strong> para atingir a meta de ${META}%.`}
+            </div>
+          </div>
+
+          <div style="font-size:10px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;color:var(--cinza-500);margin:16px 0 8px">horários e dias</div>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px;margin-bottom:10px">
+            ${melhorHora ? card('🕐','#D4F5E6','#1a7a4a','melhor horário', melhorHora.faixa, `Menor índice de não-resposta (${melhorHora.pct}%). Priorize este horário para maximizar confirmações.`) : card('🕐','#D4F5E6','#1a7a4a','melhor horário','—','Dados insuficientes para identificar o melhor horário.')}
+            ${piorHora && piorHora!==melhorHora ? card('⚠️','#FEEBD8','#E07020','pior horário', piorHora.faixa, `${piorHora.pct}% de não-resposta. Considere evitar disparos nesta faixa.`) : card('⚠️','#FEEBD8','#E07020','pior horário','—','Dados insuficientes para identificar o pior horário.')}
+            ${melhorDia ? card('📅','#D4F5E6','#1a7a4a','melhor dia da semana', melhorDia.nome, `Apenas ${melhorDia.pct}% de não-resposta entre ${melhorDia.total} pacientes.`) : card('📅','#D4F5E6','#1a7a4a','melhor dia','—','Dados insuficientes.')}
+            ${piorDia && piorDia!==melhorDia ? card('📅','#FEEBD8','#E07020','dia que exige atenção', piorDia.nome, `${piorDia.pct}% de não-resposta. Planeje campanhas extras para este dia.`) : card('📅','#FEEBD8','#E07020','dia que exige atenção','—','Dados insuficientes.')}
+          </div>
+
+          <div style="font-size:10px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;color:var(--cinza-500);margin:16px 0 8px">profissionais</div>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px;margin-bottom:10px">
+            ${melhorMedico ? card('🏆','#D4F5E6','#1a7a4a','profissional destaque', melhorMedico.txConfirm+'%', `${esc(melhorMedico.nome)} — ${melhorMedico.confirmados} confirmação${melhorMedico.confirmados!==1?'s':''} em ${melhorMedico.total} pacientes.`) : card('🏆','#D4F5E6','#1a7a4a','profissional destaque','—','Dados insuficientes.')}
+            ${piorMedico ? card('⚠️','#FFF3DC','#E8A020','precisa de atenção', piorMedico.txSemResp+'%', `${esc(piorMedico.nome)} — ${piorMedico.semResp} paciente${piorMedico.semResp!==1?'s':''} sem resposta em ${piorMedico.total} envios.`) : card('⚠️','#FFF3DC','#E8A020','precisa de atenção','—','Dados insuficientes.')}
+          </div>
+
+          <div style="font-size:10px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;color:var(--cinza-500);margin:16px 0 8px">procedimentos</div>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px">
+            ${melhorProc ? card('🦷','#D4F5E6','#1a7a4a','melhor conversão', melhorProc.txConfirm+'%', `${esc(melhorProc.nome)} — ${melhorProc.confirmados} confirmação${melhorProc.confirmados!==1?'s':''} em ${melhorProc.total} pacientes.`) : card('🦷','#D4F5E6','#1a7a4a','melhor conversão','—','Dados insuficientes.')}
+            ${piorProc ? card('🦷','#FEEBD8','#E07020','menor conversão', piorProc.txConfirm+'%', `${esc(piorProc.nome)} — ${piorProc.semResp} paciente${piorProc.semResp!==1?'s':''} sem resposta. Considere reforçar o contato.`) : card('🦷','#FEEBD8','#E07020','menor conversão','—','Dados insuficientes.')}
+          </div>
+
+        </div>`;
+    } catch(e) {
+      container.innerHTML = '<div style="padding:2rem;text-align:center;color:var(--cinza-500);font-size:13px">Erro ao carregar insights.</div>';
+    }
+  }
+
+  function renderRanking(elId, lista, renderFn) {
+    const el = document.getElementById(elId);
+    if (!el) return;
+    if (!lista || !lista.length) {
+      el.innerHTML = '<div class="empty-insight"><div class="ei-icon">📭</div>Sem dados suficientes ainda</div>';
+      return;
+    }
+    el.innerHTML = lista.map(renderFn).join('');
+  }
+
+  // Registra dashboard e insights no setSecao
+  const _setSecaoDb = setSecao;
+  setSecao = function(id) {
+    _setSecaoDb(id);
+    if (id === 'dashboard') carregarDashboard(filtroDbAtivo);
+    if (id === 'insights')  carregarInsights();
+  };
+
+  // ── Inicialização — verifica role e geo ─────────────────────────────────────
+  (async () => {
+    try {
+      const me = await (await fetch('/api/role')).json();
+      console.log('Role retornado:', me.role);
+      if (me.role === 'admin') {
+        isAdmin = true;
+        document.querySelectorAll('.admin-only').forEach(el => el.style.setProperty('display', 'flex', 'important'));
+      }
+      // Geolocalização só para clientes — admin acessa de qualquer lugar
+      if (me.role !== 'admin') {
+        await verificarGeolocalizacao();
+      }
+    } catch(e) {}
+  })();
+
+  // ── Geolocalização ───────────────────────────────────────────────────────────
+  let geoLiberado = false;
+
+  async function verificarGeolocalizacao() {
+    let unidades = [];
+    try { unidades = await (await fetch('/api/unidades/ativas')).json(); } catch {}
+    if (!unidades.length) { geoLiberado = true; return; }
+
+    const modal = document.getElementById('modal-geo');
+    const icon  = document.getElementById('geo-icon');
+    const title = document.getElementById('geo-title');
+    const msg   = document.getElementById('geo-msg');
+    const btn   = document.getElementById('geo-btn');
+
+    modal.classList.add('visivel');
+    icon.textContent  = '📍';
+    title.textContent = 'Verificando localização...';
+    msg.textContent   = 'Aguarde enquanto confirmamos que você está na unidade autorizada.';
+    btn.style.display = 'none';
+
+    if (!navigator.geolocation) {
+      icon.textContent  = '⚠️';
+      title.textContent = 'Geolocalização não suportada';
+      msg.textContent   = 'Seu navegador não suporta geolocalização. Use Chrome ou Firefox atualizado.';
+      btn.style.display = 'block';
+      return;
+    }
+
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const { latitude, longitude } = pos.coords;
+        // Log para debug
+        unidades.forEach(u => {
+          const dist = calcularDistancia(latitude, longitude, u.lat, u.lng);
+          console.log(`Unidade: ${u.nome} | Dist: ${dist.toFixed(3)} km | Lat:${u.lat} Lng:${u.lng}`);
+          console.log(`Sua pos: Lat:${latitude} Lng:${longitude}`);
+        });
+        unidades.forEach(u => {
+          const dist = calcularDistancia(latitude, longitude, u.lat, u.lng);
+          console.log('Unidade: ' + u.nome + ' | Distancia: ' + dist.toFixed(2) + ' km');
+          console.log('Voce: ' + latitude + ', ' + longitude);
+          console.log('Unidade: ' + u.lat + ', ' + u.lng);
+        });
+        const dentro = unidades.some(u => calcularDistancia(latitude, longitude, u.lat, u.lng) <= 50.0);
+        if (dentro) {
+          geoLiberado = true;
+          modal.classList.remove('visivel');
+        } else {
+          const nomes = unidades.map(u => u.nome).join(', ');
+          icon.textContent  = '🚫';
+          title.textContent = 'Localização não autorizada';
+          msg.innerHTML     = `Você não está dentro do raio de 1 km de nenhuma unidade autorizada.<br><br><strong>Unidades cadastradas:</strong><br>${nomes}<br><br>Se acredita que é um erro, verifique se a permissão de localização está ativada no navegador e recarregue a página.`;
+          btn.style.display = 'block';
+          geoLiberado = false;
+        }
+      },
+      () => {
+        icon.textContent  = '🔒';
+        title.textContent = 'Permissão de localização negada';
+        msg.innerHTML     = 'Para usar o sistema, você precisa permitir o acesso à sua localização.<br><br>Clique no ícone 🔒 na barra de endereços, ative a permissão de localização e recarregue a página.';
+        btn.style.display = 'block';
+        geoLiberado = false;
+      },
+      { timeout: 10000, maximumAge: 60000 }
+    );
+  }
+
+  function calcularDistancia(lat1, lon1, lat2, lon2) {
+    const R = 6371;
+    const dLat = (lat2 - lat1) * Math.PI / 180;
+    const dLon = (lon2 - lon1) * Math.PI / 180;
+    const a = Math.sin(dLat/2) * Math.sin(dLat/2) +
+              Math.cos(lat1 * Math.PI/180) * Math.cos(lat2 * Math.PI/180) *
+              Math.sin(dLon/2) * Math.sin(dLon/2);
+    return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+  }
+
+  function fecharModalGeo() {
+    document.getElementById('modal-geo').classList.remove('visivel');
+  }
+
+  // Bloqueia disparo se geo não liberado
+  const _disparar = disparar;
+  disparar = async function() {
+    if (!geoLiberado) {
+      await verificarGeolocalizacao();
+      if (!geoLiberado) return;
+    }
+    _disparar();
+  };
+
+  // ── Configurações / Unidades ─────────────────────────────────────────────────
+  async function carregarUnidades() {
+    const div = document.getElementById('lista-unidades');
+    if (!div) return;
+    try {
+      const lista = await (await fetch('/api/unidades/ativas')).json();
+      if (!lista.length) {
+        div.innerHTML = '<div style="text-align:center;color:var(--cinza-500);font-size:13px;padding:20px">Nenhuma unidade cadastrada ainda.</div>';
+        return;
+      }
+      div.innerHTML = lista.map(u => `
+        <div class="unidade-card" id="ucard-${u.id}">
+          <div style="flex:1">
+            <div class="u-nome">🏢 ${esc(u.nome)}</div>
+            <div class="u-end">${esc(u.endereco||u.cep||'')}</div>
+            <div class="u-coords">📍 ${u.lat.toFixed(6)}, ${u.lng.toFixed(6)} · Raio: 1 km</div>
+          </div>
+          <div style="display:flex;gap:6px;flex-shrink:0">
+            <button class="btn btn-info btn-sm" onclick="abrirEdicaoUnidade(${u.id},'${esc(u.nome)}','${esc(u.cep||'')}','${esc(u.endereco||'')}',${u.lat},${u.lng})">✏️ Editar</button>
+            <button class="btn btn-danger btn-sm" onclick="excluirUnidade(${u.id})">🗑️ Remover</button>
+          </div>
+        </div>
+        <div id="uedit-${u.id}" style="display:none;border:1px solid var(--teal);border-radius:var(--radius);padding:14px;background:var(--teal-pale);margin:-6px 0 6px">
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px">
+            <div style="grid-column:1/-1"><label style="font-size:11px;font-weight:600;color:var(--cinza-600)">NOME</label>
+              <input id="ue-nome-${u.id}" type="text" style="width:100%;padding:7px;border:1px solid var(--cinza-300);border-radius:6px;font-size:13px;box-sizing:border-box" /></div>
+            <div><label style="font-size:11px;font-weight:600;color:var(--cinza-600)">CEP</label>
+              <input id="ue-cep-${u.id}" type="text" maxlength="9" oninput="buscarCepEdit(this.value,${u.id})" style="width:100%;padding:7px;border:1px solid var(--cinza-300);border-radius:6px;font-size:13px;box-sizing:border-box" /></div>
+            <div><label style="font-size:11px;font-weight:600;color:var(--cinza-600)">ENDEREÇO</label>
+              <input id="ue-end-${u.id}" type="text" style="width:100%;padding:7px;border:1px solid var(--cinza-300);border-radius:6px;font-size:13px;box-sizing:border-box" /></div>
+            <div><label style="font-size:11px;font-weight:600;color:var(--cinza-600)">LATITUDE</label>
+              <input id="ue-lat-${u.id}" type="text" style="width:100%;padding:7px;border:1px solid var(--cinza-300);border-radius:6px;font-size:13px;box-sizing:border-box" /></div>
+            <div><label style="font-size:11px;font-weight:600;color:var(--cinza-600)">LONGITUDE</label>
+              <input id="ue-lng-${u.id}" type="text" style="width:100%;padding:7px;border:1px solid var(--cinza-300);border-radius:6px;font-size:13px;box-sizing:border-box" /></div>
+          </div>
+          <div style="display:flex;gap:8px">
+            <button class="btn btn-success" style="flex:1" onclick="salvarEdicaoUnidade(${u.id})">💾 Salvar</button>
+            <button class="btn btn-export" style="flex:1" onclick="fecharEdicaoUnidade(${u.id})">Cancelar</button>
+          </div>
+        </div>`).join('');
+    } catch { div.innerHTML = '<div style="color:var(--vermelho);padding:12px">Erro ao carregar.</div>'; }
+  }
+
+  async function buscarCep(cep) {
+    const num = cep.replace(/\D/g,'');
+    if (num.length !== 8) return;
+    try {
+      const data = await (await fetch(`https://viacep.com.br/ws/${num}/json/`)).json();
+      if (data.erro) return;
+      const end = `${data.logradouro||''}, ${data.bairro||''} - ${data.localidade||''}/${data.uf||''}`;
+      document.getElementById('u-endereco').value = end;
+      const geo = await (await fetch(`https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(end)}&format=json&limit=1`)).json();
+      if (geo.length) {
+        document.getElementById('u-lat').value = parseFloat(geo[0].lat).toFixed(6);
+        document.getElementById('u-lng').value = parseFloat(geo[0].lon).toFixed(6);
+      }
+    } catch {}
+  }
+
+  async function cadastrarUnidade() {
+    const nome = document.getElementById('u-nome').value.trim();
+    const cep  = document.getElementById('u-cep').value.trim();
+    const end  = document.getElementById('u-endereco').value.trim();
+    const lat  = document.getElementById('u-lat').value.trim();
+    const lng  = document.getElementById('u-lng').value.trim();
+    if (!nome || !lat || !lng) { toast('Preencha nome, latitude e longitude.', 'error'); return; }
+    try {
+      const data = await (await fetch('/api/unidades', {
+        method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({ nome, cep, endereco:end, lat, lng }),
+      })).json();
+      if (data.erro) { toast(data.erro, 'error'); return; }
+      toast(`Unidade "${nome}" cadastrada!`, 'success');
+      ['u-nome','u-cep','u-endereco','u-lat','u-lng'].forEach(id => document.getElementById(id).value='');
+      carregarUnidades();
+    } catch { toast('Erro ao cadastrar.', 'error'); }
+  }
+
+  function abrirEdicaoUnidade(id, nome, cep, end, lat, lng) {
+    document.getElementById(`ue-nome-${id}`).value = nome;
+    document.getElementById(`ue-cep-${id}`).value  = cep;
+    document.getElementById(`ue-end-${id}`).value  = end;
+    document.getElementById(`ue-lat-${id}`).value  = lat;
+    document.getElementById(`ue-lng-${id}`).value  = lng;
+    document.getElementById(`uedit-${id}`).style.display = 'block';
+  }
+
+  function fecharEdicaoUnidade(id) {
+    document.getElementById(`uedit-${id}`).style.display = 'none';
+  }
+
+  async function buscarCepEdit(cep, id) {
+    const num = cep.replace(/\D/g,'');
+    if (num.length !== 8) return;
+    try {
+      const data = await (await fetch(`https://viacep.com.br/ws/${num}/json/`)).json();
+      if (data.erro) return;
+      const end = `${data.logradouro||''}, ${data.bairro||''} - ${data.localidade||''}/${data.uf||''}`;
+      document.getElementById(`ue-end-${id}`).value = end;
+      const geo = await (await fetch(`https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(end)}&format=json&limit=1`)).json();
+      if (geo.length) {
+        document.getElementById(`ue-lat-${id}`).value = parseFloat(geo[0].lat).toFixed(6);
+        document.getElementById(`ue-lng-${id}`).value = parseFloat(geo[0].lon).toFixed(6);
+      }
+    } catch {}
+  }
+
+  async function salvarEdicaoUnidade(id) {
+    const nome = document.getElementById(`ue-nome-${id}`).value.trim();
+    const cep  = document.getElementById(`ue-cep-${id}`).value.trim();
+    const end  = document.getElementById(`ue-end-${id}`).value.trim();
+    const lat  = document.getElementById(`ue-lat-${id}`).value.trim();
+    const lng  = document.getElementById(`ue-lng-${id}`).value.trim();
+    if (!nome || !lat || !lng) { toast('Preencha nome, latitude e longitude.', 'error'); return; }
+    try {
+      const r = await fetch(`/api/unidades/${id}`, {
+        method:'PUT', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({ nome, cep, endereco:end, lat, lng })
+      });
+      const d = await r.json();
+      if (!r.ok) { toast(d.erro || 'Erro ao salvar.', 'error'); return; }
+      toast(`✅ Unidade "${nome}" atualizada!`, 'success');
+      fecharEdicaoUnidade(id);
+      carregarUnidades();
+    } catch { toast('Erro ao salvar.', 'error'); }
+  }
+
+  async function excluirUnidade(id) {
+    if (!confirm('Remover esta unidade? O sistema pode ficar sem restrição de localização.')) return;
+    await fetch(`/api/unidades/${id}`, { method:'DELETE' });
+    toast('Unidade removida.', 'info');
+    carregarUnidades();
+  }
+
+  // Carrega unidades ao abrir configurações
+  const _setSecaoOrig = setSecao;
+  setSecao = function(id) {
+    _setSecaoOrig(id);
+    if (id === 'configuracoes') carregarUnidades();
+  };
+
+  // ── Excluir lote ─────────────────────────────────────────────────────────────
+  async function excluirLote(id) {
+    const ok = confirm(
+      '⚠️ ATENÇÃO — AÇÃO IRREVERSÍVEL\n\n' +
+      'Você está prestes a excluir este lote permanentemente.\n\n' +
+      'Todos os registros de envio e respostas dos pacientes deste lote serão APAGADOS e NÃO PODERÃO ser recuperados.\n\n' +
+      'Tem CERTEZA que deseja continuar?'
+    );
+    if (!ok) return;
+    try {
+      await fetch(`/api/lotes/${id}`, { method:'DELETE' });
+      toast('Lote excluído permanentemente.', 'warning');
+      delete detalhesCache[id];
+      carregarLotes();
+    } catch { toast('Erro ao excluir lote.', 'error'); }
+  }
+</script>
+<!-- Modal Agendamento -->
+<div id="modal-agendamento" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9999;align-items:center;justify-content:center">
+  <div style="background:var(--branco);border-radius:var(--radius);padding:28px;width:340px;box-shadow:0 8px 32px rgba(0,0,0,.18)">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px">
+      <strong style="font-size:15px">📅 Agendar Disparo</strong>
+      <button onclick="fecharModalAgendamento()" style="background:none;border:none;font-size:18px;cursor:pointer;color:var(--cinza-500)">✕</button>
+    </div>
+    <p style="font-size:13px;color:var(--cinza-700);margin-bottom:16px">O disparo será realizado automaticamente no horário definido (fuso: São Paulo).</p>
+    <div id="agendamento-ativo" style="display:none;background:#D4F5E6;border-radius:var(--radius-sm);padding:10px 12px;margin-bottom:14px;font-size:13px;color:#1a7a4a">
+      <strong>✅ Disparo agendado:</strong><br>
+      <span id="agendamento-ativo-hora"></span>
+      <br><button onclick="cancelarAgendamento()" style="margin-top:6px;font-size:12px;padding:3px 8px;border-radius:var(--radius-sm);border:1px solid #1a7a4a;background:none;color:#1a7a4a;cursor:pointer">Cancelar agendamento</button>
+    </div>
+    <div id="agendamento-form">
+      <label style="font-size:12px;font-weight:700;color:var(--cinza-500);display:block;margin-bottom:4px">DATA E HORA (Horário de SP)</label>
+      <input type="datetime-local" id="input-agendamento" style="width:100%;padding:8px 10px;border:1px solid var(--cinza-300);border-radius:var(--radius-sm);font-size:14px;box-sizing:border-box">
+      <div id="agendamento-erro" style="color:#c00;font-size:12px;margin-top:6px;display:none"></div>
+      <div style="display:flex;gap:8px;margin-top:16px">
+        <button onclick="fecharModalAgendamento()" style="flex:1;padding:8px;border:1px solid var(--cinza-300);border-radius:var(--radius-sm);background:none;cursor:pointer;font-size:13px">Cancelar</button>
+        <button onclick="confirmarAgendamento()" style="flex:2;padding:8px;border:none;border-radius:var(--radius-sm);background:var(--teal);color:#fff;font-weight:700;cursor:pointer;font-size:13px">Confirmar Agendamento</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Modal seleção de unidade -->
+<div id="modal-unidade" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.6);z-index:9999;align-items:center;justify-content:center">
+  <div style="background:#fff;border-radius:12px;padding:24px;max-width:400px;width:90%;box-shadow:0 8px 32px rgba(0,0,0,0.2)">
+    <h2 style="font-size:18px;font-weight:800;margin:0 0 6px">🏢 Selecionar Unidade</h2>
+    <p style="font-size:13px;color:#666;margin:0 0 16px">Qual unidade vai disparar?</p>
+    <div id="opcoes-unidade" style="display:flex;flex-direction:column;gap:8px;margin-bottom:16px"></div>
+    <button onclick="fecharSeletorUnidade()" style="width:100%;padding:8px;border:1px solid #ddd;border-radius:8px;background:none;cursor:pointer;font-size:13px">Cancelar</button>
+  </div>
+</div>
+
+<script>
+let unidadeAtiva = null;
+
+function atualizarBadgeUnidade() {
+  const el = document.getElementById('badge-unidade');
+  if (el && unidadeAtiva) { el.textContent = '🏢 ' + unidadeAtiva.nome; el.style.display = 'inline-flex'; }
+  else if (el) { el.textContent = ''; el.style.display = 'none'; }
+}
+
+async function mostrarSeletorUnidade(callback) {
+  window._unidadeCallback = callback;
+  const modal = document.getElementById('modal-unidade');
+  const div   = document.getElementById('opcoes-unidade');
+  modal.style.display = 'flex';
+  try {
+    const lista = await (await fetch('/api/unidades/ativas')).json();
+    if (!lista.length) {
+      div.innerHTML = '<p style="color:red;font-size:13px">Nenhuma unidade cadastrada. Vá em Configurações.</p>';
+      return;
+    }
+    div.innerHTML = lista.map(u => `
+      <button onclick="selecionarUnidade(${u.id})" style="padding:12px 16px;border:2px solid #e0f0ef;border-radius:8px;background:#fff;cursor:pointer;text-align:left;font-size:14px;font-weight:600">
+        🏢 ${u.nome}
+      </button>`).join('');
+  } catch { div.innerHTML = '<p style="color:red;font-size:13px">Erro ao carregar unidades.</p>'; }
+}
+
+function fecharSeletorUnidade() {
+  document.getElementById('modal-unidade').style.display = 'none';
+}
+
+async function selecionarUnidade(id) {
+  try {
+    const r = await fetch('/api/unidades/sessao', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ id })
+    });
+    const d = await r.json();
+    if (r.ok) {
+      unidadeAtiva = d.unidade;
+      fecharSeletorUnidade();
+      atualizarBadgeUnidade();
+      if (window._unidadeCallback) { window._unidadeCallback(); window._unidadeCallback = null; }
+    }
+  } catch { alert('Erro ao selecionar unidade.'); }
+}
+</script>
+
+</body>
+</html>
